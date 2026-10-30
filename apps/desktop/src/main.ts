@@ -7,7 +7,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getVersion } from "@tauri-apps/api/app";
-import { ask, open as openDialog } from "@tauri-apps/plugin-dialog";
+import { ask, open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { fuzzyFilter } from "./fuzzy";
 import { joinWorkspacePath } from "./paths";
 import { shortcutKey } from "./keys";
@@ -2143,6 +2143,7 @@ function paletteCommands(): PaletteItem[] {
     { label: "Open project…", detail: "⌘O", run: () => void pickProject() },
     { label: "Settings", detail: "⌘,", run: () => void openSettings() },
     { label: "Keyboard shortcuts", detail: "⌘/", run: openShortcuts },
+    { label: "Export chat as Markdown…", run: () => void exportChat() },
     { label: "Undo Kara's last change", run: () => void undo() },
     { label: "Reopen closed tab", detail: "⇧⌘T", run: () => { const p = closedFiles.pop(); if (p) void openFileTab(p); } },
     ...activeFileCommands(),
@@ -2844,6 +2845,54 @@ async function notifyTurnFinished(e: any) {
     sendNotification({ title: `Kara · ${folder}`, body });
   } catch {
     /* notifications unavailable on this system */
+  }
+}
+
+// ── Export the conversation ──────────────────────────────────────
+
+/** The transcript as Markdown: your messages, Kara's replies as written
+ * (from their raw Markdown, not the rendered HTML), and activity lines
+ * (tool steps, tests, notices) as quoted lines. */
+function transcriptMarkdown(): string {
+  const folder = currentWorkspace.split(/[\\/]/).filter(Boolean).pop() ?? "Kara";
+  const out: string[] = [`# Kara chat · ${folder}`, "", `_Exported ${new Date().toLocaleString()}_`, ""];
+  let quoting = false;
+  for (const node of Array.from(transcript.children)) {
+    const el = node as HTMLElement;
+    if (el.classList.contains("activity")) {
+      if (!quoting) out.push("");
+      out.push(`> ${el.textContent ?? ""}`);
+      quoting = true;
+      continue;
+    }
+    const b = el.classList.contains("bubble-row") ? el.querySelector<HTMLElement>(".bubble") : null;
+    if (!b) continue;
+    if (quoting) out.push("");
+    quoting = false;
+    const user = b.classList.contains("user");
+    out.push(user ? "## You" : "## Kara", "", user ? (b.textContent ?? "") : (rawBubbleText.get(b) ?? b.textContent ?? ""), "");
+  }
+  return out.join("\n").replace(/\n{3,}/g, "\n\n").trim() + "\n";
+}
+
+async function exportChat() {
+  if (!transcript.querySelector(".bubble")) {
+    activity("Nothing to export yet.", "dim");
+    return;
+  }
+  const folder = currentWorkspace.split(/[\\/]/).filter(Boolean).pop() ?? "kara";
+  const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
+  const path = await saveDialog({
+    title: "Export chat",
+    defaultPath: `kara-chat-${folder}-${stamp}.md`,
+    filters: [{ name: "Markdown", extensions: ["md"] }],
+  }).catch(() => null);
+  if (!path) return;
+  try {
+    await invoke("save_text_file", { path, contents: transcriptMarkdown() });
+    activity(`Chat exported to ${path}`, "dim");
+  } catch (e: any) {
+    activity(String(e?.message ?? e), "err");
   }
 }
 

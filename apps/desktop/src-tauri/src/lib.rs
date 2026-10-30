@@ -87,6 +87,12 @@ async fn kara_config_set(app: AppHandle, key: String, value: String) -> Result<S
         .map_err(|e| e.to_string())?
 }
 
+/// Writes text to a path the user picked in a save dialog (chat export).
+#[tauri::command]
+fn save_text_file(path: String, contents: String) -> Result<(), String> {
+    std::fs::write(&path, contents).map_err(|e| format!("couldn't save {path}: {e}"))
+}
+
 /// For drag-and-drop: the window gets dropped paths but can't stat them.
 #[tauri::command]
 fn path_is_dir(path: String) -> bool {
@@ -132,6 +138,7 @@ pub fn run() {
             kara_stop,
             kara_home_dir,
             path_is_dir,
+            save_text_file,
             kara_connect,
             kara_config_set,
             terminal_spawn,

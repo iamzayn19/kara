@@ -53,6 +53,7 @@ itself, and start from a clean slate where a step says so.
 | 3.9 | Permission pill: Ask every time, then ask for something that runs a command | A prompt asks first; denying it stops that step |
 | 3.10 | Click the context pill | Conversation is compacted; usage drops |
 | 3.11 | New session (Cmd/Ctrl+N), then resume the old one from Sessions | History is back |
+| 3.11a | After a few turns: Shift+Cmd/Ctrl+P → Export chat as Markdown…, save | A .md file with "## You" / "## Kara" sections, Kara's replies with their code blocks intact, activity lines quoted |
 | 3.12 | Settings → diagnostics and privacy | Hardware, memory and where data goes; matches `kara doctor` / `kara privacy` |
 
 ## 4. Desktop app: editor, terminal, search, palette
