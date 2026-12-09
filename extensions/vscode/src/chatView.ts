@@ -52,6 +52,32 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
     }
   }
 
+  /** Asks the webview for the transcript; it answers with exportMarkdown. */
+  exportChat(): void {
+    this.reveal();
+    this.post({ type: "exportChat" });
+  }
+
+  private async saveMarkdown(markdown: string): Promise<void> {
+    if (!markdown) {
+      this.post({ type: "info", text: "Nothing to export yet." });
+      return;
+    }
+    const folder = this.getAgent()?.info?.workspace ?? vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+    const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
+    const name = `kara-chat-${stamp}.md`;
+    const uri = await vscode.window.showSaveDialog({
+      title: "Export chat",
+      defaultUri: folder ? vscode.Uri.joinPath(vscode.Uri.file(folder), name) : undefined,
+      filters: { Markdown: ["md"] },
+    });
+    if (!uri) {
+      return;
+    }
+    await vscode.workspace.fs.writeFile(uri, Buffer.from(markdown, "utf8"));
+    this.post({ type: "info", text: `Chat exported to ${uri.fsPath}` });
+  }
+
   reveal(): void {
     void vscode.commands.executeCommand("kara.chat.focus");
   }
@@ -129,6 +155,9 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
         case "reject":
           await this.actions.reject(m.path);
           break;
+        case "exportMarkdown":
+          await this.saveMarkdown(String(m.markdown ?? ""));
+          break;
         case "approve":
           await this.prompt("", { approvePlan: true, display: "Approved the plan." });
           break;
@@ -202,6 +231,9 @@ export class ChatViewProvider implements vscode.WebviewViewProvider {
         return;
       case "/connect":
         await this.actions.connect();
+        return;
+      case "/export":
+        this.exportChat();
         return;
       case "/new":
         await this.actions.newSession();

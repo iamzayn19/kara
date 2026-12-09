@@ -100,6 +100,7 @@ itself, and start from a clean slate where a step says so.
 | 6.3 | Ask for a change | Streaming, tool activity, diff preview with accept/reject |
 | 6.4 | Select code and ask about it | The answer refers to the selection |
 | 6.5 | With a red squiggle in the file, ask Kara to fix it | Diagnostics are used |
+| 6.6 | After a few turns: Kara: Export Chat as Markdown (or `/export`), save | A .md file with "## You" / "## Kara" sections, Kara's replies with their code blocks intact, tool and test lines quoted |
 
 ## 7. Weak hardware
 

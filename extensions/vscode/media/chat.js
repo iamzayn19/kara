@@ -191,6 +191,51 @@
     box.appendChild(pre);
   }
 
+  // Text lines of an activity block: child divs become lines, inline
+  // spans join with spaces; buttons and inline diffs are left out.
+  function textLines(node) {
+    const out = [];
+    let cur = [];
+    for (const c of node.childNodes) {
+      if (c.nodeType === Node.TEXT_NODE) {
+        if (c.textContent.trim()) cur.push(c.textContent.trim());
+      } else if (c.tagName === "BUTTON" || c.classList.contains("diff")) {
+        continue;
+      } else if (c.tagName === "DIV" || c.tagName === "PRE") {
+        if (cur.length) out.push(cur.join(" "));
+        cur = [];
+        out.push(...textLines(c));
+      } else if (c.textContent.trim()) {
+        cur.push(c.textContent.trim());
+      }
+    }
+    if (cur.length) out.push(cur.join(" "));
+    return out;
+  }
+
+  /** The conversation as Markdown: your messages, Kara's replies as
+   * streamed (raw Markdown), and activity as quoted lines. */
+  function transcriptMarkdown() {
+    const out = ["# Kara chat", "", `_Exported ${new Date().toLocaleString()}_`, ""];
+    let quoting = false;
+    for (const node of log.children) {
+      if (node.classList.contains("thinking")) continue;
+      if (node.classList.contains("msg")) {
+        if (quoting) out.push("");
+        quoting = false;
+        const user = node.classList.contains("user");
+        const raw = node.dataset.raw ?? node.textContent;
+        const cut = raw.indexOf("<tool_call>");
+        out.push(user ? "## You" : "## Kara", "", user ? node.textContent : cut >= 0 ? raw.slice(0, cut) : raw, "");
+        continue;
+      }
+      if (!quoting) out.push("");
+      quoting = true;
+      for (const line of textLines(node)) for (const l of line.split("\n")) out.push(`> ${l}`);
+    }
+    return out.join("\n").replace(/\n{3,}/g, "\n\n").trim() + "\n";
+  }
+
   window.addEventListener("message", (ev) => {
     const m = ev.data;
     switch (m.type) {
@@ -234,6 +279,9 @@
       }
       case "command":
         renderCommand(m.name, m.result);
+        break;
+      case "exportChat":
+        vscode.postMessage({ type: "exportMarkdown", markdown: log.querySelector(".msg") ? transcriptMarkdown() : "" });
         break;
       case "help": {
         const box = add(el("div", "help"));

@@ -115,6 +115,11 @@
         "category": "Kara"
       },
       {
+        "command": "kara.exportChat",
+        "title": "Kara: Export Chat as Markdown",
+        "category": "Kara"
+      },
+      {
         "command": "kara.restart",
         "title": "Kara: Restart Agent",
         "category": "Kara"

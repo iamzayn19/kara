@@ -332,6 +332,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   reg("kara.undo", () => undo());
   reg("kara.stop", () => agent?.client?.notify("session/cancel"));
   reg("kara.restart", () => start());
+  reg("kara.exportChat", () => chat.exportChat());
 
   context.subscriptions.push({ dispose: () => agent?.dispose() });
   updateStatusBar();
