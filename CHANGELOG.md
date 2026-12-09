@@ -34,9 +34,15 @@ All notable changes are documented here. The format follows
 - Desktop Settings: choose where inference runs (this machine, another
   Kara machine, or Ollama / LM Studio / vLLM / an OpenAI-compatible
   server), app and engine versions, and the logs folder.
+- Desktop: Cancel download button for model downloads (the partial file
+  is kept and the next attempt resumes); a system notification when a
+  turn finishes while the window is in the background; export the chat
+  as Markdown; a keyboard shortcuts panel (Cmd/Ctrl+/); Up/Down in the
+  chat box recall earlier prompts; ":42" in quick open goes to a line.
 - Full-screen terminal UI for `kara` (ratatui).
 - Editor protocol: `session/list`, `session/resume`, `fs/list`, `fs/read`,
-  `fs/search`, `fs/write` and `fs/files` (see docs/PROTOCOL.md).
+  `fs/search`, `fs/write`, `fs/files` and `models/cancel` (see
+  docs/PROTOCOL.md).
 - "House of El" theme (red accent, blue for the user and live activity)
   across the desktop app, the terminal UI and the app icons; the VS Code
   extension now uses the Kara diamond mark.
@@ -48,6 +54,10 @@ All notable changes are documented here. The format follows
   CPU threads by core count so weak machines stay responsive.
 - The desktop app never falls back to the home directory as a project;
   it waits for a folder to be chosen.
+- The full-screen terminal UI shares the line-mode prompt's input
+  history file, so Up recalls prompts from earlier runs.
+- Desktop permission and download prompts use the native dialog with
+  labelled buttons instead of the webview's confirm box.
 
 ### Fixed
 
