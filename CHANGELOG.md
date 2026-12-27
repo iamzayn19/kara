@@ -72,6 +72,12 @@ All notable changes are documented here. The format follows
 - Desktop shortcuts work with non-Latin keyboard layouts (e.g. Urdu,
   Arabic); the terminal panel keeps multi-byte characters intact,
   follows the project and the theme, and opens PowerShell on Windows.
+- Windows: `kara.exe` starts on machines without the Visual C++ runtime
+  (0.1.0 needed `VCRUNTIME140.dll`).
+- Windows: when the local model server can't start because the Visual C++
+  runtime is missing, the error says so and how to install it.
+- Chat export (desktop and VS Code) keeps blank lines inside code blocks,
+  and the desktop app quotes every line of multi-line activity.
 - Windows: no console windows behind the desktop app or VS Code; shell
   commands containing quotes now reach the program intact.
 - Terminal UI: Ctrl/Alt key combinations no longer type letters; shell
