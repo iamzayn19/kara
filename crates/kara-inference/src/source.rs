@@ -436,10 +436,24 @@ fn memory_gate_message(model_id: &str, needed: u64, available: u64, total: u64) 
     ))
 }
 
+/// The best model that is already downloaded and fits this machine.
+fn installed_choice(
+    config: &Config,
+    registry: &Registry,
+    hw: &HardwareInfo,
+    installed: impl Fn(&ModelSpec) -> bool,
+) -> Option<(ModelSpec, u32, Option<Placement>)> {
+    recommend(registry, hw)
+        .candidates
+        .iter()
+        .filter(|c| c.fits && registry.get(&c.id).is_some_and(&installed))
+        .find_map(|c| choose_model(config, registry, hw, Some(&c.id)).ok())
+}
+
 async fn resolve_local(req: ResolveRequest<'_>) -> anyhow::Result<InferenceSession> {
     let models_dir = req.paths.models_dir();
     let hw = tokio::task::spawn_blocking(move || HardwareInfo::detect(&models_dir)).await?;
-    let (spec, ctx, placement) =
+    let (mut spec, mut ctx, mut placement) =
         match choose_model(req.config, req.registry, &hw, req.model_override) {
             Ok(x) => x,
             Err(guidance) => return Ok(InferenceSession::none(guidance)),
@@ -452,16 +466,30 @@ async fn resolve_local(req: ResolveRequest<'_>) -> anyhow::Result<InferenceSessi
             Consent::Granted => true,
             Consent::Ask => req.ui.confirm_model_download(&offer),
         };
-        if !ok {
-            return Ok(InferenceSession::none(format!(
-                "No local model is installed. To use one on this machine: kara models pull {} ({}).\n{}",
-                spec.id,
-                format_bytes(spec.size_bytes),
-                remote_options()
-            )));
+        if ok {
+            let no_cancel = CancellationToken::new();
+            download_model(&store, &spec, req.ui, req.cancel.unwrap_or(&no_cancel)).await?;
+        } else {
+            // A model named for this run is never swapped for another one.
+            let fallback = match req.model_override {
+                None => installed_choice(req.config, req.registry, &hw, |s| store.is_installed(s)),
+                Some(_) => None,
+            };
+            let Some(found) = fallback else {
+                return Ok(InferenceSession::none(format!(
+                    "The local model {} isn't downloaded. To use it on this machine: kara models pull {} ({}).\n{}",
+                    spec.name,
+                    spec.id,
+                    format_bytes(spec.size_bytes),
+                    remote_options()
+                )));
+            };
+            req.ui.notice(&format!(
+                "{} isn't downloaded; using {}, which is installed.",
+                spec.name, found.0.name
+            ));
+            (spec, ctx, placement) = found;
         }
-        let no_cancel = CancellationToken::new();
-        download_model(&store, &spec, req.ui, req.cancel.unwrap_or(&no_cancel)).await?;
     }
 
     // Reuse an already-running server for this exact model instead of
@@ -590,6 +618,31 @@ mod tests {
             "should shrink to the smallest context, not default_context"
         );
         assert_ne!(ctx, spec.default_context);
+    }
+
+    #[test]
+    fn an_installed_model_is_found_when_the_configured_one_is_missing() {
+        let hw = HardwareInfo {
+            total_ram: 16 << 30,
+            available_ram: 11 << 30,
+            unified_memory: true,
+            metal: true,
+            disk_free: Some(50 << 30),
+            ..Default::default()
+        };
+        let mut config = Config::default();
+        config.inference.model = "qwen3-1.7b-q4_k_m".into();
+        let pick = |have: &str| {
+            installed_choice(&config, &Registry::builtin(), &hw, |s| s.id == have)
+                .map(|(s, _, _)| s.id)
+        };
+        assert_eq!(pick("qwen3-4b-q4_k_m").as_deref(), Some("qwen3-4b-q4_k_m"));
+        assert_eq!(
+            pick("qwen3.6-35b-a3b-q4_k_m"),
+            None,
+            "installed but too big"
+        );
+        assert_eq!(pick("nothing"), None);
     }
 
     fn tiny() -> HardwareInfo {

@@ -278,9 +278,6 @@ impl Server {
                 InferenceSession::none(format!("{e:#}"))
             }
         };
-        if let Some(g) = &runtime.guidance {
-            self.peer.log("info", g.clone());
-        }
         let session_id = app
             .sessions
             .create(&app.root, &runtime.label)
