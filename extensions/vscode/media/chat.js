@@ -229,11 +229,10 @@
         out.push(user ? "## You" : "## Kara", "", user ? node.textContent : cut >= 0 ? raw.slice(0, cut) : raw, "");
         continue;
       }
-      if (!quoting) out.push("");
       quoting = true;
       for (const line of textLines(node)) for (const l of line.split("\n")) out.push(`> ${l}`);
     }
-    return out.join("\n").replace(/\n{3,}/g, "\n\n").trim() + "\n";
+    return out.join("\n").trim() + "\n";
   }
 
   window.addEventListener("message", (ev) => {

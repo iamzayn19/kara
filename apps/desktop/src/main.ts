@@ -2860,8 +2860,7 @@ function transcriptMarkdown(): string {
   for (const node of Array.from(transcript.children)) {
     const el = node as HTMLElement;
     if (el.classList.contains("activity")) {
-      if (!quoting) out.push("");
-      out.push(`> ${el.textContent ?? ""}`);
+      out.push(`> ${(el.textContent ?? "").replace(/\n/g, "\n> ")}`);
       quoting = true;
       continue;
     }
@@ -2872,7 +2871,7 @@ function transcriptMarkdown(): string {
     const user = b.classList.contains("user");
     out.push(user ? "## You" : "## Kara", "", user ? (b.textContent ?? "") : (rawBubbleText.get(b) ?? b.textContent ?? ""), "");
   }
-  return out.join("\n").replace(/\n{3,}/g, "\n\n").trim() + "\n";
+  return out.join("\n").trim() + "\n";
 }
 
 async function exportChat() {
