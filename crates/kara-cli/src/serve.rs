@@ -378,7 +378,7 @@ impl Server {
         let token = CancellationToken::new();
         s.agent.ctx.cancel = token.clone();
         *self.cancel.lock().unwrap() = Some(token);
-        let started = chrono::Utc::now().to_rfc3339();
+        let started = kara_core::now_rfc3339();
         let result = if approve {
             match s.agent.approve_plan().await {
                 Some(r) => r,
@@ -403,7 +403,7 @@ impl Server {
             prompt_tokens: result.stats.usage.prompt_tokens,
             completion_tokens: result.stats.usage.completion_tokens,
             started,
-            finished: chrono::Utc::now().to_rfc3339(),
+            finished: kara_core::now_rfc3339(),
         };
         let _ = s.app.sessions.record_turn(&s.session_id, &rec);
         let (state, history) = s.agent.snapshot();

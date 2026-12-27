@@ -429,7 +429,7 @@ fn run_turn(
     mode: AgentMode,
     ui: &Ui,
 ) -> TurnResult {
-    let started = chrono::Utc::now().to_rfc3339();
+    let started = kara_core::now_rfc3339();
     let token = CancellationToken::new();
     session.agent.ctx.cancel = token.clone();
     let result = std::thread::scope(|s| {
@@ -474,7 +474,7 @@ fn run_approve(session: &mut Session, rt: &tokio::runtime::Runtime, ui: &Ui) {
     let Some((task, _)) = session.agent.pending_plan().cloned() else {
         return;
     };
-    let started = chrono::Utc::now().to_rfc3339();
+    let started = kara_core::now_rfc3339();
     let token = CancellationToken::new();
     session.agent.ctx.cancel = token.clone();
     let result = std::thread::scope(|s| {

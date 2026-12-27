@@ -34,7 +34,7 @@ kara-agent = { path = "crates/kara-agent", version = "0.1.0" }
 anyhow = "1"
 async-trait = "0.1"
 axum = { version = "0.7", default-features = false, features = ["http1", "tokio", "json"] }
-chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
+time = { version = "0.3.55", default-features = false, features = ["std"] }
 clap = { version = "4", features = ["derive"] }
 console = "0.15"
 crossterm = "0.29"
@@ -50,7 +50,7 @@ ratatui = "0.30"
 rayon = "1"
 regex = "1"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "stream", "http2"] }
-rusqlite = { version = "0.32", features = ["bundled"] }
+rusqlite = { version = "0.41", features = ["bundled"] }
 rustyline = { version = "14", default-features = false, features = ["with-file-history"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

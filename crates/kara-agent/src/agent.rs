@@ -394,7 +394,7 @@ impl Agent {
     /// Run one turn to completion.
     pub async fn run_turn(&mut self, task: &str, mode: AgentMode) -> TurnResult {
         let started = Instant::now();
-        let started_at = chrono::Utc::now().to_rfc3339();
+        let started_at = kara_core::now_rfc3339();
         self.turn_counter += 1;
         let turn_id = self.turn_counter;
         self.emit(AgentEvent::TurnStarted {
@@ -1052,7 +1052,7 @@ impl Agent {
         let (redacted, _) = kara_sandbox::secrets::redact(&line);
         if std::fs::create_dir_all(dir).is_ok() {
             use std::io::Write;
-            let path = dir.join(format!("{}.jsonl", chrono::Utc::now().format("%Y-%m-%d")));
+            let path = dir.join(format!("{}.jsonl", &kara_core::now_rfc3339()[..10]));
             if let Ok(mut f) = std::fs::OpenOptions::new()
                 .create(true)
                 .append(true)

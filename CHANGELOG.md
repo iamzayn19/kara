@@ -92,6 +92,9 @@ All notable changes are documented here. The format follows
 
 ### Security
 
+- Bundled SQLite 3.54 (RUSTSEC-2026-0459), url 2.5.9 (RUSTSEC-2026-0592)
+  and serde_json 1.0.157 (RUSTSEC-2026-0649/0650/0659); the unmaintained
+  `chrono` is gone (RUSTSEC-2026-0543).
 - rustls 0.23.46, rustls-webpki 0.103.16 and webpki-roots 1.0.11
   (RUSTSEC-2026-0346/0347/0348/0349/0381/0382); tokio 1.54.1
   (RUSTSEC-2026-0386); zip 9 (RUSTSEC-2026-0367/0368/0369; Kara's own

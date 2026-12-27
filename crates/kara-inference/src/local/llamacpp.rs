@@ -230,7 +230,7 @@ impl LlamaCppManager {
             asset: asset.name.clone(),
             sha256: asset.sha256.clone(),
             binary,
-            installed_at: chrono::Utc::now().to_rfc3339(),
+            installed_at: kara_core::now_rfc3339(),
         };
         std::fs::write(self.record_path(), serde_json::to_vec_pretty(&rec)?)?;
         Ok(rec)

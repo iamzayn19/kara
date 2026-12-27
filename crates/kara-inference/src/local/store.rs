@@ -98,7 +98,7 @@ impl ModelStore {
             license: spec.license.clone(),
             sha256: spec.sha256.clone(),
             size_bytes: spec.size_bytes,
-            downloaded_at: chrono::Utc::now().to_rfc3339(),
+            downloaded_at: kara_core::now_rfc3339(),
         };
         std::fs::write(
             self.model_dir(spec).join("kara-model.json"),

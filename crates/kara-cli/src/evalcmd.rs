@@ -121,7 +121,7 @@ pub fn run(rt: &tokio::runtime::Runtime, opts: &Options, args: EvalArgs) -> anyh
     let mut report = EvalReport {
         model: model_name.clone(),
         provider: provider_label,
-        started: chrono::Utc::now().to_rfc3339(),
+        started: kara_core::now_rfc3339(),
         kara_version: kara_core::VERSION.into(),
         host: format!("{} {}", std::env::consts::OS, std::env::consts::ARCH),
         results: Vec::new(),

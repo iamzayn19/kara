@@ -27,7 +27,6 @@ kara-inference.workspace = true
 kara-agent.workspace = true
 anyhow.workspace = true
 async-trait.workspace = true
-chrono.workspace = true
 clap.workspace = true
 console.workspace = true
 crossterm.workspace = true

@@ -113,7 +113,7 @@ impl Journal {
         self.batches.push(Batch {
             id,
             label: label.into(),
-            created: chrono::Utc::now().to_rfc3339(),
+            created: kara_core::now_rfc3339(),
             git_head,
             entries: Vec::new(),
             undone: false,

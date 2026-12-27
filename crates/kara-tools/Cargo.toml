@@ -8,12 +8,12 @@ authors.workspace = true
 repository.workspace = true
 
 [dependencies]
+kara-core.workspace = true
 kara-protocol.workspace = true
 kara-sandbox.workspace = true
 kara-context.workspace = true
 anyhow.workspace = true
 async-trait.workspace = true
-chrono.workspace = true
 hex.workspace = true
 ignore.workspace = true
 regex.workspace = true

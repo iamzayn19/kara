@@ -71,7 +71,7 @@ impl SessionStore {
 
     pub fn create(&self, workspace: &Path, model: &str) -> anyhow::Result<String> {
         let id = uuid::Uuid::new_v4().to_string();
-        let now = chrono::Utc::now().to_rfc3339();
+        let now = kara_core::now_rfc3339();
         self.conn()?.execute(
             "INSERT INTO sessions(id, workspace, created, updated, model, title) VALUES (?1, ?2, ?3, ?3, ?4, '')",
             params![id, workspace.to_string_lossy(), now, model],

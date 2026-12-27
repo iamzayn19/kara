@@ -137,7 +137,7 @@ impl Session {
             prompt_tokens: r.stats.usage.prompt_tokens,
             completion_tokens: r.stats.usage.completion_tokens,
             started: started.to_string(),
-            finished: chrono::Utc::now().to_rfc3339(),
+            finished: kara_core::now_rfc3339(),
         };
         let _ = self.app.sessions.record_turn(&self.session_id, &rec);
         let (state, history) = self.agent.snapshot();
@@ -158,7 +158,7 @@ impl Session {
         task: &str,
         mode: AgentMode,
     ) -> TurnResult {
-        let started = chrono::Utc::now().to_rfc3339();
+        let started = kara_core::now_rfc3339();
         let token = CancellationToken::new();
         self.agent.ctx.cancel = token.clone();
         let watcher = rt.spawn(async move {
@@ -174,7 +174,7 @@ impl Session {
 
     pub fn approve(&mut self, rt: &tokio::runtime::Runtime) -> Option<TurnResult> {
         let (task, _) = self.agent.pending_plan()?.clone();
-        let started = chrono::Utc::now().to_rfc3339();
+        let started = kara_core::now_rfc3339();
         let token = CancellationToken::new();
         self.agent.ctx.cancel = token.clone();
         let watcher = rt.spawn(async move {
