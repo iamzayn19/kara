@@ -61,6 +61,12 @@ All notable changes are documented here. The format follows
 
 ### Fixed
 
+- Desktop: restarting Kara or switching projects no longer reports a crash,
+  and a real one fails waiting requests instead of leaving them hanging.
+- When the configured local model isn't downloaded, Kara uses another
+  installed model that fits instead of saying none is installed.
+- Desktop: opening a project shows its files, and a missing model is one
+  message with buttons instead of repeated terminal instructions.
 - Desktop: file tree, editor, search and save no longer wait for a
   running turn to finish.
 - Startup no longer hangs forever on a model server that accepts the
