@@ -78,6 +78,10 @@ jobs:
         shell: bash
         run: |
           bin="$PWD/target/release/kara"
+          # Runners have the VC++ runtime installed; a clean Windows doesn't.
+          if [ "$RUNNER_OS" = Windows ] && grep -aqi 'vcruntime140' "$bin.exe"; then
+            echo "kara.exe needs VCRUNTIME140.dll; it must be linked statically"; exit 1
+          fi
           cd "$RUNNER_TEMP"
           "$bin" --version
           KARA_HOME="$RUNNER_TEMP/kara-home" "$bin" privacy

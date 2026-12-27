@@ -1,0 +1,4 @@
+# Link the C runtime statically on Windows: a clean install has no
+# VCRUNTIME140.dll, and kara.exe would not start there.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]
