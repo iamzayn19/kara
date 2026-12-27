@@ -195,6 +195,26 @@ window.matchMedia("(prefers-color-scheme: light)").addEventListener("change", ()
 
 // ── Transcript rendering ──────────────────────────────────────────
 
+const DEFAULT_EMPTY_TEXT = "Describe what you want. Kara reads your repo, makes the change, and shows you the diff.";
+const emptyModelActions = document.querySelector<HTMLElement>("#empty-model-actions")!;
+
+/** No model: say so once, with the buttons that fix it. The engine's full
+ * guidance (CLI commands included) stays in the model pill's tooltip. */
+function showModelNeeded(guidance: string) {
+  emptyText.textContent = `Kara needs a model before it can answer. ${guidance.split("\n")[0].replace(/ To use it on this machine:.*/, "")}`;
+  emptyModelActions.classList.remove("hidden");
+  transcript.appendChild(emptyState);
+  emptyState.style.display = "flex";
+  scrollToBottom();
+}
+
+function clearModelNeeded() {
+  if (emptyModelActions.classList.contains("hidden")) return;
+  emptyModelActions.classList.add("hidden");
+  emptyText.textContent = DEFAULT_EMPTY_TEXT;
+  if (transcript.querySelector(".bubble-row, .activity")) emptyState.style.display = "none";
+}
+
 function clearEmptyState() {
   emptyState.style.display = "none";
 }
@@ -403,7 +423,8 @@ function clearTranscript() {
   transcript.querySelectorAll(".bubble-row, .activity, .diff-block").forEach((el) => el.remove());
   removeApproveButton();
   emptyState.style.display = "flex";
-  emptyText.textContent = "Describe what you want. Kara reads your repo, makes the change, and shows you the diff.";
+  emptyText.textContent = DEFAULT_EMPTY_TEXT;
+  emptyModelActions.classList.add("hidden");
   emptyOpenBtn.classList.add("hidden");
 }
 
@@ -866,6 +887,8 @@ async function openModelPicker() {
           const sel: any = await invoke("kara_request", { method: "models/select", params: { id: m.id, download: true } });
           modelPill.textContent = sel?.available ? sel.label : "no model";
           modelPill.className = sel?.available ? "pill ready" : "pill warn";
+          if (sel?.available) clearModelNeeded();
+          else if (sel?.guidance) showModelNeeded(sel.guidance);
           closePanel();
         } catch (e: any) {
           closePanel();
@@ -1180,12 +1203,21 @@ function setProjectControlsEnabled(enabled: boolean) {
   }
 }
 
+let startSeq = 0;
+
 async function startWorkspace(workspace: string) {
+  const seq = ++startSeq;
   sessionState.textContent = "starting…";
+  modelPill.textContent = "starting…";
+  modelPill.className = "pill";
   removeRestartButton();
   try {
     const info: any = await invoke("kara_start", { workspace });
+    // A newer start replaced this one while it was still loading.
+    if (seq !== startSeq) return;
+    const switched = (info?.workspace ?? workspace) !== currentWorkspace;
     currentWorkspace = info?.workspace ?? workspace;
+    if (switched) showSidebarPanel("files");
     inferenceProvider = info?.model?.provider ?? "local";
     engineVersion = info?.karaVersion ?? "";
     modelPill.textContent = info?.model?.available ? info.model.label : "no model";
@@ -1194,10 +1226,8 @@ async function startWorkspace(workspace: string) {
     // unreachable) and what to do about it, from Kara Core.
     const guidance: string | undefined = info?.model?.available ? undefined : info?.model?.guidance;
     modelPill.title = guidance ?? "Choose a model";
-    if (guidance) {
-      activity(guidance, "warn");
-      activity("In this app: click the model pill to download one, or Settings → Where inference runs to use another machine or a model server.", "dim");
-    }
+    if (guidance) showModelNeeded(guidance);
+    else clearModelNeeded();
     permissionsMode = info?.permissionsMode ?? "";
     permPill.textContent = permPillLabel(permissionsMode);
     availableCommands = info?.commands ?? [];
@@ -1223,6 +1253,7 @@ async function startWorkspace(workspace: string) {
     refreshRecentSidebar();
     void refreshSessionsSidebar();
   } catch (e: any) {
+    if (seq !== startSeq) return;
     activity(`Kara failed to start: ${e?.message ?? e}`, "err");
     sessionState.textContent = "not running";
     setProjectControlsEnabled(false);
@@ -1350,6 +1381,8 @@ function refreshRecentSidebar() {
 
 btnProject.addEventListener("click", pickProject);
 emptyOpenBtn.addEventListener("click", pickProject);
+document.querySelector("#empty-model-btn")!.addEventListener("click", () => void openModelPicker());
+document.querySelector("#empty-server-btn")!.addEventListener("click", () => void openSettings());
 
 // ── Composer wiring ──────────────────────────────────────────────────
 

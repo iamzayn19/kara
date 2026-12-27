@@ -36,7 +36,6 @@
           <div id="sidebar-panel-project" class="sidebar-panel">
             <div id="sidebar-top">
               <button id="btn-project" class="sidebar-open-btn" title="Open a different folder (⌘O)">
-                <span class="sidebar-open-icon">📁</span>
                 <span>Open project…</span>
               </button>
             </div>
@@ -75,6 +74,10 @@
               <img id="empty-mark" src="/src/assets/kara-mark.png" alt="" />
               <p id="empty-text">Describe what you want. Kara reads your repo, makes the change, and shows you the diff.</p>
               <button id="empty-open-btn" class="approve-btn hidden">Open a project…</button>
+              <div id="empty-model-actions" class="approve-row hidden">
+                <button id="empty-model-btn" class="approve-btn">Choose a model</button>
+                <button id="empty-server-btn" class="icon-text-btn">Use another machine or server</button>
+              </div>
             </div>
           </main>
 
@@ -98,11 +101,9 @@
                   placeholder="Ask Kara anything, or describe a change… (/ for commands)"
                   autofocus
                 ></textarea>
-                <button id="btn-voice" class="icon-btn composer-icon-btn" title="Voice input (coming soon)" disabled>🎤</button>
               </div>
               <div id="composer-divider"></div>
               <div id="composer-row">
-                <button id="btn-attach" class="icon-btn composer-icon-btn" title="Attach a file (coming soon)" disabled>＋</button>
                 <button id="btn-slash" class="icon-btn composer-icon-btn" title="Commands">[/]</button>
                 <div id="mode-switch" role="radiogroup" aria-label="Turn mode">
                   <button class="mode-opt active" data-mode="execute" title="Understand, edit, test, review">Execute</button>
