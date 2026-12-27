@@ -309,7 +309,8 @@ impl LlamaServer {
             if let Some(child) = self.child.as_mut() {
                 if let Some(status) = child.try_wait()? {
                     anyhow::bail!(
-                        "llama-server exited during startup ({status}). Last log lines:\n{}",
+                        "llama-server exited during startup ({status}).{} Last log lines:\n{}",
+                        missing_dll_hint(status.code()),
                         tail(&self.log_file, 15)
                     );
                 }
@@ -403,6 +404,23 @@ pub fn tail(path: &Path, n: usize) -> String {
     lines[lines.len().saturating_sub(n)..].join("\n")
 }
 
+/// Windows ends a process whose DLLs are missing with 0xC0000135 and no log
+/// output; llama.cpp's builds need the Visual C++ runtime but don't ship it.
+fn missing_dll_hint(code: Option<i32>) -> String {
+    if code != Some(0xC000_0135_u32 as i32) {
+        return String::new();
+    }
+    let arch = if cfg!(target_arch = "aarch64") {
+        "arm64"
+    } else {
+        "x64"
+    };
+    format!(
+        " A DLL it needs is missing, most likely the Microsoft Visual C++ runtime. \
+         Install it with `winget install Microsoft.VCRedist.2015+.{arch}`, then try again."
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -423,6 +441,13 @@ mod tests {
             log_file: "/tmp/l.log".into(),
             startup_timeout: Duration::from_secs(1),
         }
+    }
+
+    #[test]
+    fn a_missing_dll_exit_names_the_visual_cpp_runtime() {
+        assert!(missing_dll_hint(Some(-1073741515)).contains("Microsoft.VCRedist"));
+        assert_eq!(missing_dll_hint(Some(1)), "");
+        assert_eq!(missing_dll_hint(None), "");
     }
 
     #[test]
