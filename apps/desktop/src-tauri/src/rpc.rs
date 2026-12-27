@@ -10,8 +10,9 @@ use kara_protocol::jsonrpc::{methods, Message, RpcError};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::process::Stdio;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter, Manager, Runtime};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, ChildStdin, Command};
 use tokio::sync::oneshot;
@@ -25,6 +26,9 @@ pub struct Session {
     stdin: AsyncMutex<Option<ChildStdin>>,
     pending: PendingMap,
     next_id: Mutex<u64>,
+    /// Bumped by every `stop`, so the reader of a child that was stopped on
+    /// purpose doesn't report its exit as a crash.
+    generation: Arc<AtomicU64>,
 }
 
 impl Default for Session {
@@ -34,6 +38,7 @@ impl Default for Session {
             stdin: AsyncMutex::new(None),
             pending: Arc::new(Mutex::new(HashMap::new())),
             next_id: Mutex::new(1),
+            generation: Arc::default(),
         }
     }
 }
@@ -41,7 +46,7 @@ impl Default for Session {
 /// Find the `kara` binary: `KARA_BIN` if set; in a debug build the
 /// repository's own `target/debug` build (so `tauri dev` never talks to a
 /// stale copy); then the copy shipped inside the app bundle; then `PATH`.
-pub(crate) fn locate_kara_binary(app: &AppHandle) -> Option<std::path::PathBuf> {
+pub(crate) fn locate_kara_binary<R: Runtime>(app: &AppHandle<R>) -> Option<std::path::PathBuf> {
     let name = if cfg!(windows) { "kara.exe" } else { "kara" };
     if let Some(p) = std::env::var_os("KARA_BIN").map(std::path::PathBuf::from) {
         if p.is_file() {
@@ -96,8 +101,14 @@ fn which_in(name: &str, path_var: &str) -> Option<std::path::PathBuf> {
 impl Session {
     /// Start `kara serve --stdio` for `workspace` and begin relaying its
     /// output to the window as `kara://event` / `kara://log` events.
-    pub async fn start(&self, app: AppHandle, workspace: String) -> Result<Value, String> {
+    pub async fn start<R: Runtime>(
+        &self,
+        app: AppHandle<R>,
+        workspace: String,
+    ) -> Result<Value, String> {
         self.stop().await;
+        let generation = self.generation.clone();
+        let started_as = generation.load(Ordering::SeqCst);
         // No silent fallback to the home directory: confirmed by actually
         // running this that it means indexing the user's entire home
         // folder (Library, Downloads, every repo they have, caches —
@@ -146,6 +157,11 @@ impl Session {
                 }
                 route_incoming(&app2, &pending, &line);
             }
+            if generation.load(Ordering::SeqCst) != started_as {
+                return;
+            }
+            // Dropping the senders fails requests still waiting for a reply.
+            pending.lock().unwrap().clear();
             let _ = app2.emit("kara://exited", ());
         });
         tauri::async_runtime::spawn(async move {
@@ -207,6 +223,7 @@ impl Session {
     }
 
     pub async fn stop(&self) {
+        self.generation.fetch_add(1, Ordering::SeqCst);
         *self.stdin.lock().await = None;
         if let Some(mut child) = self.child.lock().await.take() {
             let _ = child.kill().await;
@@ -219,7 +236,7 @@ impl Session {
 
 /// One decoded line from `kara`'s stdout: resolve a pending request, or
 /// forward a notification/server-request to the window as a Tauri event.
-fn route_incoming(app: &AppHandle, pending: &PendingMap, line: &str) {
+fn route_incoming<R: Runtime>(app: &AppHandle<R>, pending: &PendingMap, line: &str) {
     let msg = match Message::decode(line) {
         Ok(m) => m,
         Err(e) => {
@@ -305,5 +322,54 @@ mod tests {
         // var is set (true for every supported platform's dev setup).
         let home = std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE"));
         assert_eq!(dirs_home().is_some(), home.is_ok());
+    }
+
+    /// A stand-in for `kara serve --stdio`: answers initialize, then stays
+    /// up until stdin closes, or exits at once when the workspace has a
+    /// file called `crash`.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn only_a_real_exit_is_reported_as_one() {
+        use std::os::unix::fs::PermissionsExt;
+        use std::sync::atomic::AtomicUsize;
+        use std::time::Duration;
+        use tauri::Listener;
+
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let bin = dir.join("kara");
+        std::fs::write(
+            &bin,
+            "#!/bin/sh\n[ -e crash ] && exit 1\nwhile read -r l; do\n\
+             id=$(printf %s \"$l\" | sed 's/.*\"id\":\\([0-9]*\\).*/\\1/')\n\
+             echo \"{\\\"jsonrpc\\\":\\\"2.0\\\",\\\"id\\\":$id,\\\"result\\\":{}}\"\ndone\n",
+        )
+        .unwrap();
+        std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::env::set_var("KARA_BIN", &bin);
+
+        let app = tauri::test::mock_app();
+        let exits = Arc::new(AtomicUsize::new(0));
+        let seen = exits.clone();
+        app.listen_any("kara://exited", move |_| {
+            seen.fetch_add(1, Ordering::SeqCst);
+        });
+        let session = Session::default();
+        let ws = dir.to_string_lossy().into_owned();
+        let limit = Duration::from_secs(10);
+        for _ in 0..3 {
+            let started = session.start(app.handle().clone(), ws.clone());
+            tokio::time::timeout(limit, started).await.unwrap().unwrap();
+        }
+        session.stop().await;
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert_eq!(exits.load(Ordering::SeqCst), 0, "a restart isn't a crash");
+
+        std::fs::write(dir.join("crash"), "").unwrap();
+        let started = session.start(app.handle().clone(), ws);
+        let result = tokio::time::timeout(limit, started).await;
+        assert!(result.expect("start must not hang").is_err());
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert_eq!(exits.load(Ordering::SeqCst), 1);
     }
 }
