@@ -61,6 +61,21 @@ All notable changes are documented here. The format follows
 
 ### Fixed
 
+- Closing or restarting an editor mid-task no longer leaves the model
+  server running and holding gigabytes of memory.
+- macOS: free memory is measured correctly, so models that fit are no
+  longer refused; when memory is tight Kara shortens the context, then
+  tries a smaller installed model, and says when a model is too small for
+  reliable code changes.
+- An edit that leaves a Ruby, Python or JavaScript file unparseable is
+  sent back to the model, and reported if it stays broken.
+- An answer given without opening any file is sent back once; overview
+  questions come with the start of the project's docs.
+- Requests stay inside small context windows instead of failing with
+  "exceeds the available context size".
+- Desktop: every command in the / menu works, replies appear below the
+  steps they follow, and the file tree leaves out `.git`.
+- Stray `</think>` tags no longer show in answers.
 - Desktop: restarting Kara or switching projects no longer reports a crash,
   and a real one fails waiting requests instead of leaving them hanging.
 - When the configured local model isn't downloaded, Kara uses another
