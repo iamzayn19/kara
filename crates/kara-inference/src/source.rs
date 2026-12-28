@@ -473,6 +473,28 @@ fn installed_choices(
         .collect()
 }
 
+/// Start the model server, on the processor alone if the graphics driver fails.
+async fn start_server(
+    opts: ServerOptions,
+    may_fall_back: bool,
+    ui: &dyn SetupUi,
+) -> anyhow::Result<LlamaServer> {
+    match LlamaServer::start(opts.clone()).await {
+        Err(e) if may_fall_back => {
+            ui.notice(&format!(
+                "The model did not start with the graphics driver, using the processor instead. ({})",
+                e.to_string().lines().next().unwrap_or_default()
+            ));
+            let mut cpu = opts;
+            cpu.gpu_layers = 0;
+            cpu.cpu_moe = false;
+            cpu.extra_args.extend(["--device".into(), "none".into()]);
+            LlamaServer::start(cpu).await
+        }
+        r => r,
+    }
+}
+
 async fn resolve_local(req: ResolveRequest<'_>) -> anyhow::Result<InferenceSession> {
     let models_dir = req.paths.models_dir();
     let hw = tokio::task::spawn_blocking(move || HardwareInfo::detect(&models_dir)).await?;
@@ -609,21 +631,9 @@ async fn resolve_local(req: ResolveRequest<'_>) -> anyhow::Result<InferenceSessi
             "stopped {reaped} local runtime process(es) left behind by an earlier Kara run"
         ));
     }
-    let on_gpu = accelerated && opts.gpu_layers != 0;
-    let server = match LlamaServer::start(opts.clone()).await {
-        Err(e) if on_gpu && !hw.metal => {
-            req.ui.notice(&format!(
-                "The graphics driver could not run the model, using the processor instead. ({})",
-                e.to_string().lines().next().unwrap_or_default()
-            ));
-            let mut cpu = opts;
-            cpu.gpu_layers = 0;
-            cpu.cpu_moe = false;
-            cpu.extra_args.extend(["--device".into(), "none".into()]);
-            LlamaServer::start(cpu).await?
-        }
-        r => r?,
-    };
+    // Only one Metal driver exists; on other systems a bad one is common.
+    let may_fall_back = accelerated && !hw.metal && opts.gpu_layers != 0;
+    let server = start_server(opts, may_fall_back, req.ui).await?;
     let provider = OpenAiCompatProvider::new(&server.base_url, &spec.id)
         .with_label("local")
         .with_context_length(Some(ctx));
@@ -817,6 +827,46 @@ mod tests {
             std::fs::read_dir(d.path()).map(|r| r.count()).unwrap_or(0) == 0
                 || !paths.models_dir().join("ggml-org__Qwen3-4B-GGUF").exists()
         );
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_failing_graphics_driver_falls_back_to_the_processor() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = tempfile::tempdir().unwrap();
+        let binary = d.path().join("llama-server");
+        // Stands in for a driver crash: it only serves with `--device none`.
+        std::fs::write(
+            &binary,
+            r#"#!/bin/sh
+case "$*" in *"--device none"*) ;; *) exit 1 ;; esac
+while [ "$1" != "--port" ]; do shift; done
+cd "$(dirname "$0")" && exec python3 -m http.server "$2" --bind 127.0.0.1
+"#,
+        )
+        .unwrap();
+        std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::fs::write(d.path().join("health"), "ok").unwrap();
+        std::fs::write(d.path().join("m.gguf"), "x").unwrap();
+        let opts = ServerOptions {
+            binary,
+            model_path: d.path().join("m.gguf"),
+            host: "127.0.0.1".into(),
+            context: 8192,
+            gpu_layers: -1,
+            cpu_moe: false,
+            threads: 1,
+            alias: "m".into(),
+            reasoning: "auto".into(),
+            reasoning_budget: -1,
+            extra_args: vec![],
+            log_file: d.path().join("log"),
+            startup_timeout: Duration::from_secs(20),
+        };
+        assert!(start_server(opts.clone(), false, &SilentUi).await.is_err());
+        let mut server = start_server(opts, true, &SilentUi).await.unwrap();
+        assert!(server.is_running());
+        server.stop().await;
     }
 
     #[tokio::test]

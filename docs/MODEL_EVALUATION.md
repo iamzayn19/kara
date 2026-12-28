@@ -71,6 +71,20 @@ Results are machine-specific. Speed depends on hardware; solve rate depends
 on the model, quantization and Kara version.
 
 <!-- RESULTS:BEGIN -->
+### Qwen3.5-4B and 2B Q4_K_M · Windows, processor only · 2026-12-29 · Kara 0.1.1
+
+GitHub `windows-latest` runner, no graphics card, `python-*` tasks
+(run 52386809143). A small sample: three easy tasks.
+
+| Model | Task | Check passes | Outcome | Steps | Seconds | Peak memory |
+|---|---|---|---|---|---|---|
+| 4B | python-discount | yes | completed | 6 | 361 | 6.3 GB |
+| 4B | python-validation | yes | completed | 5 | 149 | 3.9 GB |
+| 4B | python-import | yes | completed | 7 | 197 | 3.9 GB |
+| 2B | python-discount | yes | completed | 8 | 298 | 2.6 GB |
+| 2B | python-validation | yes | completed | 9 | 212 | 1.7 GB |
+| 2B | python-import | yes | time limit, two unneeded edits | 57 | 1801 | 1.8 GB |
+
 ### Qwen3-4B Q4_K_M · Apple M5, 16 GB (Metal) · 2026-10-05 · Kara 0.1.0
 
 Full run with the first build: solved **5 / 10** runnable tasks (Go tasks skipped: Go not installed on this

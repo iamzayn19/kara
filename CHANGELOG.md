@@ -63,6 +63,15 @@ All notable changes are documented here. The format follows
 
 ### Fixed
 
+- Laptops with 8 GB of memory are offered a local model (Qwen3.5-2B) instead
+  of none; 16 GB ones get Qwen3.5-4B, whose context needs a quarter of the
+  memory.
+- Windows: graphics built into the processor are no longer planned as a
+  separate GPU, which left even 16 GB laptops without a model.
+- If the graphics driver cannot run the model, Kara uses the processor.
+- Only models that pass the memory check at load time are recommended, and
+  that check no longer counts a model held by the graphics card.
+- The model server no longer keeps up to 8 GB of old prompts in memory.
 - Closing or restarting an editor mid-task no longer leaves the model
   server running and holding gigabytes of memory.
 - macOS: free memory is measured correctly, so models that fit are no

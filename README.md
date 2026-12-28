@@ -25,8 +25,9 @@ and adapts:
 
 | Machine | What happens |
 |---|---|
-| 4 GB laptop | Kara runs fully as an agent. It recommends connecting to a machine you own (`kara connect`) or an endpoint such as Ollama, LM Studio or vLLM. |
-| 16 GB laptop | Same Kara, plus an optional small local model (asked before any download). |
+| 4 GB laptop | Kara runs fully as an agent. A local model rarely fits, so it recommends connecting to a machine you own (`kara connect`) or an endpoint such as Ollama, LM Studio or vLLM. |
+| 8 GB laptop | Same Kara, plus an optional 2B local model with about 3 GB free (asked before any download). Slow without a graphics card; check its edits. |
+| 16 GB laptop | The same, with a 4B model. |
 | Workstation with a large GPU | Same Kara, with a large local model, and it can share that inference with your other machines (`kara serve --inference`). |
 
 No model is downloaded because Kara or the extension was installed. Local
@@ -83,7 +84,7 @@ kara doctor                                   # what this machine can do
 kara models                                   # local models that fit, if any
 
 # Local (optional): download a model after reviewing size, memory and license
-kara models pull qwen3-4b-q4_k_m
+kara models pull qwen3.5-4b-q4_k_m
 
 # Another machine you own
 #   on the machine with the GPU:

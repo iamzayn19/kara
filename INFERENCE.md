@@ -88,6 +88,8 @@ planning. Add or override entries in `models.toml` in Kara's config directory.
 | high | Qwen3.6-35B-A3B | Q4_K_M | 20.4 GB | Mixture of experts, about 3B active parameters; experts can run from system RAM on smaller GPUs. |
 | mid | Qwen3.6-27B | Q4_K_M | 19.1 GB | Dense; needs the whole model in fast memory. |
 | mid-low | Qwen3-14B | Q4_K_M | 9.0 GB | |
+| low | Qwen3.5-4B | Q4_K_M | 3.0 GB | Default on 16 GB machines; needs about 5 GB free. |
+| minimal | Qwen3.5-2B | Q4_K_M | 1.3 GB | Default on 8 GB machines; needs about 3 GB free. |
 | low | Qwen3-4B | Q4_K_M | 2.5 GB | Runs on 8-16 GB machines; thinking capped at 1024 tokens per step. |
 | minimal | Qwen3-1.7B | Q4_K_M | 1.3 GB | Not auto-selected; for smoke tests. |
 | mid | Qwen3.8-27B | Q4_K_M | 19.0 GB | Newer release; manual selection only until evaluated. |
@@ -98,9 +100,9 @@ CLI and the VS Code extension share the same downloaded models.
 
 ```sh
 kara models                       # what fits this machine
-kara models pull qwen3-4b-q4_k_m  # shows size, memory, license, source; asks first
-kara models use qwen3-4b-q4_k_m   # or: kara models auto
-kara models verify qwen3-4b-q4_k_m
+kara models pull qwen3.5-4b-q4_k_m  # shows size, memory, license, source; asks first
+kara models use qwen3.5-4b-q4_k_m   # or: kara models auto
+kara models verify qwen3.5-4b-q4_k_m
 ```
 
 ### Automatic selection
