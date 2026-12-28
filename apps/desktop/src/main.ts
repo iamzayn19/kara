@@ -527,6 +527,8 @@ function handleEvent(e: any) {
       pendingAssistant = undefined;
       break;
     case "tool_started":
+      // Text after a step starts a new bubble below it.
+      pendingAssistant = undefined;
       activity(`→ ${e.summary}`, "krypton");
       break;
     case "tool_finished": {
@@ -554,6 +556,7 @@ function handleEvent(e: any) {
       if (e.hypothesis) activity(`  hypothesis: ${e.hypothesis}`, "dim");
       break;
     case "notice":
+      pendingAssistant = undefined;
       activity(`${e.level === "error" ? "✗" : e.level === "warning" ? "!" : "·"} ${e.message}`, e.level === "error" ? "err" : e.level === "warning" ? "warn" : "dim");
       break;
     case "turn_finished":
@@ -602,10 +605,105 @@ async function runCommand(name: string, args: string) {
   try {
     const r: any = await invoke("kara_request", { method: "session/command", params: { name, args } });
     if (typeof r?.text === "string") activity(r.text, "dim");
+    if (r?.permissionsMode) {
+      permissionsMode = r.permissionsMode;
+      permPill.textContent = permPillLabel(permissionsMode);
+    }
     if (Array.isArray(r?.rows)) {
       // /permissions table.
       for (const row of r.rows) activity(`  ${row.kind}: ${row.decision}`, "dim");
     }
+  } catch (e: any) {
+    activity(`error: ${e?.message ?? e}`, "err");
+  }
+}
+
+/** What the engine reports, as "name: value" lines. */
+function summaryLines(r: any): string {
+  const model = r.model?.available ? r.model.label : "no model";
+  const used = `${r.context?.historyTokens ?? 0} of ${r.context?.window ?? 0} tokens`;
+  const lines = [`Model: ${model}`, `Context used: ${used}`];
+  if (r.permissionsMode) lines.push(`Permissions: ${r.permissionsMode}`);
+  if (r.task) lines.push(`Last task: ${r.task}`);
+  lines.push(`Files read: ${r.filesRead?.length ? r.filesRead.join(", ") : "none"}`);
+  lines.push(`Files changed: ${r.filesChanged?.length ? r.filesChanged.join(", ") : "none"}`);
+  if (r.state) lines.push(`State: ${r.state}`);
+  if (r.tools?.length) lines.push(`Tools: ${r.tools.join(", ")}`);
+  return lines.join("\n");
+}
+
+/** Every command in the / menu. Those with a screen in this app open it. */
+async function runSlash(cmd: string, args: string) {
+  const report = async (method: string, params: object) => {
+    bubble(`/${cmd}`, "user");
+    try {
+      activity(summaryLines(await invoke("kara_request", { method, params })), "dim");
+    } catch (e: any) {
+      activity(`error: ${e?.message ?? e}`, "err");
+    }
+  };
+  const shown = `/${cmd}${args ? ` ${args}` : ""}`;
+  switch (cmd) {
+    case "help":
+      bubble("/help", "user");
+      return void activity(availableCommands.map((c) => `${c.name}  ${c.description}`).join("\n"), "dim");
+    case "plan":
+    case "morpheus":
+      if (!args) return void activity(`Usage: /${cmd} <task>. Kara proposes a plan; nothing changes until you approve it.`, "dim");
+      return sendPrompt(args, "plan", shown);
+    case "review":
+    case "oracle":
+      return sendPrompt(args ? `Review my current diff, focusing on: ${args}` : "Review my current diff.", "review", shown);
+    case "approve":
+      return pendingPlan ? approvePlan() : void activity("There is no plan waiting for approval.", "dim");
+    case "test":
+      return sendPrompt(args ? `Run these tests and report the results: ${args}` : "Run the project's tests and report the results.", "execute", shown);
+    case "lint":
+      return sendPrompt("Run the linter or type checker and report problems.", "execute", shown);
+    case "build":
+      return sendPrompt("Build the project and report the result.", "execute", shown);
+    case "undo":
+      return undo();
+    case "model":
+    case "models":
+      return openModelPicker();
+    case "doctor":
+    case "privacy":
+      return openSettings();
+    case "sessions":
+      return showSidebarPanel("project");
+    case "git":
+    case "diff":
+      return showChanges(cmd);
+    case "status":
+    case "context":
+      return report("session/status", {});
+    case "matrix":
+      return report("session/command", { name: "matrix", args: "" });
+    case "exit":
+      return getCurrentWindow().close();
+    case "clear":
+    case "compact":
+    case "permissions":
+      return runCommand(cmd, args);
+    default:
+      activity(`Unknown command /${cmd}. Type /help to see them all.`, "warn");
+  }
+}
+
+/** /git: branch and changed files. /diff: opens a tab per file Kara changed. */
+async function showChanges(cmd: string) {
+  bubble(`/${cmd}`, "user");
+  try {
+    if (cmd === "git") {
+      const g: any = await invoke("kara_request", { method: "git/info", params: {} });
+      const line = `${g.branch || `detached at ${g.head}`} · ${g.changed} changed file${g.changed === 1 ? "" : "s"}`;
+      activity(g.repo ? line : "Not a git repository.", "dim");
+    }
+    const c: any = await invoke("kara_request", { method: "session/changes", params: {} });
+    const paths: string[] = (c.kara ?? []).map((f: any) => f.path);
+    activity(paths.length ? `Changed by Kara: ${paths.join(", ")}` : "Kara hasn't changed any files.", "dim");
+    if (cmd === "diff") for (const path of paths) await openDiffTab(path);
   } catch (e: any) {
     activity(`error: ${e?.message ?? e}`, "err");
   }
@@ -625,21 +723,25 @@ async function send() {
     const [cmd, ...rest] = text.slice(1).split(/\s+/);
     input.value = "";
     autosize();
-    await runCommand(cmd, rest.join(" "));
+    await runSlash(cmd, rest.join(" ").trim());
     return;
   }
 
   input.value = "";
   autosize();
-  bubble(text, "user");
+  await sendPrompt(text, turnMode, text);
+}
+
+async function sendPrompt(text: string, mode: "execute" | "plan" | "review", shown: string) {
+  bubble(shown, "user");
   setBusy(true);
   try {
     await invoke("kara_request", {
       method: "session/prompt",
       params: {
         text,
-        mode: turnMode,
-        approvePlan: turnMode === "execute" && pendingPlan && /^(y|yes|approve|go|ok|proceed)$/i.test(text),
+        mode,
+        approvePlan: mode === "execute" && pendingPlan && /^(y|yes|approve|go|ok|proceed)$/i.test(text),
       },
     });
   } catch (e: any) {
