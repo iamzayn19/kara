@@ -6,6 +6,8 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-29
+
 ### Added
 
 - Kara desktop app (Tauri) for macOS, Windows and Linux, a third client of

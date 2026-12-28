@@ -8,7 +8,7 @@ on:
     inputs:
       version:
         description: Kara version to check
-        default: "0.1.0"
+        default: "0.1.1"
 
 permissions:
   contents: read

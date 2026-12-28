@@ -1933,7 +1933,7 @@ dependencies = [
 
 [[package]]
 name = "kara-desktop"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "kara-protocol",
  "portable-pty",
@@ -1951,7 +1951,7 @@ dependencies = [
 
 [[package]]
 name = "kara-protocol"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "serde_json",

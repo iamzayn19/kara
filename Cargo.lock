@@ -1289,7 +1289,7 @@ dependencies = [
 
 [[package]]
 name = "kara-agent"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1311,7 +1311,7 @@ dependencies = [
 
 [[package]]
 name = "kara-cli"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "assert_cmd",
@@ -1342,7 +1342,7 @@ dependencies = [
 
 [[package]]
 name = "kara-context"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "globset",
@@ -1361,7 +1361,7 @@ dependencies = [
 
 [[package]]
 name = "kara-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "dirs",
@@ -1376,7 +1376,7 @@ dependencies = [
 
 [[package]]
 name = "kara-inference"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1403,7 +1403,7 @@ dependencies = [
 
 [[package]]
 name = "kara-integration-tests"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "kara-agent",
  "kara-context",
@@ -1423,7 +1423,7 @@ dependencies = [
 
 [[package]]
 name = "kara-protocol"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -1431,7 +1431,7 @@ dependencies = [
 
 [[package]]
 name = "kara-sandbox"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "dirs",
  "kara-protocol",
@@ -1443,7 +1443,7 @@ dependencies = [
 
 [[package]]
 name = "kara-tools"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "async-trait",

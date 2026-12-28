@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.1
 
 - Published as `iamzayn19.kara-agent` ("Kara Agent").
 - Uses the Kara diamond mark for the marketplace and activity-bar icons.

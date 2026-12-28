@@ -13,7 +13,7 @@ tests, recovers from failures and reports what changed.
 - Inference runs where you choose: on this machine, on another machine you
   own, or on any OpenAI-compatible endpoint you control.
 
-> **Status: 0.1.0, pre-release.** Kara works end to end with real models,
+> **Status: 0.1.1, pre-release.** Kara works end to end with real models,
 > but has not yet been used by people outside the project. See
 > [docs/RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md).
 
@@ -36,7 +36,7 @@ inference starts only after you choose it.
 
 ```
 $ kara
-Kara 0.1.0 · Kara runs on your machine. Intelligence runs wherever your compute is.
+Kara 0.1.1 · Kara runs on your machine. Intelligence runs wherever your compute is.
 Inference:   Qwen3-4B Q4_K_M (local, 32k context)
 Repository:  shop (git: main) · python
 Permissions: workspace · /help for commands, Ctrl-C cancels a running task, Ctrl-D exits

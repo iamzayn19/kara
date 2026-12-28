@@ -14,7 +14,7 @@ members = [
 default-members = ["crates/kara-cli"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 rust-version = "1.89"
 license = "Apache-2.0"
@@ -23,13 +23,13 @@ repository = "https://github.com/iamzayn19/kara"
 homepage = "https://github.com/iamzayn19/kara"
 
 [workspace.dependencies]
-kara-protocol = { path = "crates/kara-protocol", version = "0.1.0" }
-kara-core = { path = "crates/kara-core", version = "0.1.0" }
-kara-sandbox = { path = "crates/kara-sandbox", version = "0.1.0" }
-kara-context = { path = "crates/kara-context", version = "0.1.0" }
-kara-tools = { path = "crates/kara-tools", version = "0.1.0" }
-kara-inference = { path = "crates/kara-inference", version = "0.1.0" }
-kara-agent = { path = "crates/kara-agent", version = "0.1.0" }
+kara-protocol = { path = "crates/kara-protocol", version = "0.1.1" }
+kara-core = { path = "crates/kara-core", version = "0.1.1" }
+kara-sandbox = { path = "crates/kara-sandbox", version = "0.1.1" }
+kara-context = { path = "crates/kara-context", version = "0.1.1" }
+kara-tools = { path = "crates/kara-tools", version = "0.1.1" }
+kara-inference = { path = "crates/kara-inference", version = "0.1.1" }
+kara-agent = { path = "crates/kara-agent", version = "0.1.1" }
 
 anyhow = "1"
 async-trait = "0.1"
