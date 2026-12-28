@@ -292,7 +292,11 @@ impl InferenceProvider for OpenAiCompatProvider {
                                         in_think = true;
                                     }
                                     None => {
-                                        on_event(StreamEvent::Text(rest.to_string()));
+                                        // A closing tag with no opening one: never show it.
+                                        let shown = rest.replace("</think>", "");
+                                        if !shown.is_empty() {
+                                            on_event(StreamEvent::Text(shown));
+                                        }
                                         rest = "";
                                     }
                                 }

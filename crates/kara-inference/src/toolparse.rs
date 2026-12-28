@@ -49,9 +49,12 @@ pub fn split_thinking(content: &str) -> (String, String) {
     }
     let cleaned = re_think().replace_all(content, "");
     // A stray closing tag (thinking started in an earlier chunk).
-    let cleaned = match cleaned.find("</think>") {
+    let cleaned = match cleaned.rfind("</think>") {
+        Some(i) if cleaned[i + "</think>".len()..].trim().is_empty() => {
+            cleaned.replace("</think>", "")
+        }
         Some(i) => {
-            reasoning.push_str(&cleaned[..i]);
+            reasoning.push_str(&cleaned[..i].replace("</think>", ""));
             cleaned[i + "</think>".len()..].to_string()
         }
         None => cleaned.into_owned(),
@@ -132,6 +135,15 @@ fn call_from_json(text: &str, known: &[&str], n: usize) -> Option<ToolCall> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stray_closing_think_tags_never_reach_the_answer() {
+        let (text, reasoning) = split_thinking("draft</think>\n\nmore</think>\n\nThe answer.");
+        assert_eq!(text, "The answer.");
+        assert!(!reasoning.contains("</think>"), "{reasoning}");
+        // Nothing after the last tag: keep what there is.
+        assert_eq!(split_thinking("The answer.</think>").0, "The answer.");
+    }
 
     #[test]
     fn arguments() {
