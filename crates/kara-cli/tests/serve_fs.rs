@@ -128,6 +128,21 @@ fn project() -> (tempfile::TempDir, tempfile::TempDir) {
 }
 
 #[test]
+fn the_file_list_leaves_out_git_internals() {
+    let (ws, home) = project();
+    std::fs::write(ws.path().join(".gitignore"), "").unwrap();
+    let mut rpc = Rpc::start(ws.path(), home.path());
+    let r = rpc.call("fs/list", json!({"path": ""})).unwrap();
+    let names: Vec<&str> = r["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["src", ".gitignore"]);
+}
+
+#[test]
 fn save_round_trips_and_returns_the_new_version() {
     let (ws, home) = project();
     let mut rpc = Rpc::start(ws.path(), home.path());
@@ -324,6 +339,18 @@ fn file_requests_answer_while_a_turn_is_running() {
         );
     }
     assert!(busy(&mut rpc).contains("busy"), "the turn ended early");
+
+    // Closing the editor mid-turn must end the process (and with it the model
+    // runtime), not wait for the turn.
+    drop(rpc.stdin.take());
+    let t0 = std::time::Instant::now();
+    while rpc.child.try_wait().unwrap().is_none() {
+        assert!(
+            t0.elapsed() < std::time::Duration::from_secs(8),
+            "still running after its editor went away"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
 }
 
 #[test]

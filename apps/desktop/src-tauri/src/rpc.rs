@@ -226,7 +226,13 @@ impl Session {
         self.generation.fetch_add(1, Ordering::SeqCst);
         *self.stdin.lock().await = None;
         if let Some(mut child) = self.child.lock().await.take() {
-            let _ = child.kill().await;
+            // stdin is closed above, which tells Kara to stop its model
+            // server and exit. Killing it outright would leave that server
+            // running, holding gigabytes.
+            let wait = std::time::Duration::from_secs(8);
+            if tokio::time::timeout(wait, child.wait()).await.is_err() {
+                let _ = child.kill().await;
+            }
         }
         for (_, tx) in self.pending.lock().unwrap().drain() {
             let _ = tx.send(Err(RpcError::new(-32000, "Kara stopped")));

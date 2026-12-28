@@ -30,7 +30,7 @@ tauri-plugin-dialog = "2"
 tauri-plugin-window-state = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tokio = { version = "1", features = ["process", "io-util", "rt", "sync", "macros"] }
+tokio = { version = "1", features = ["process", "io-util", "rt", "sync", "macros", "time"] }
 # Real PTY (not just a piped child process) so an interactive shell inside
 # Kara behaves like a real terminal — line editing, job control, color,
 # resize all work because the shell actually sees a tty.
@@ -52,5 +52,5 @@ strip = true
 
 [dev-dependencies]
 tauri = { version = "2", features = ["test"] }
-tokio = { version = "1", features = ["rt-multi-thread", "time"] }
+tokio = { version = "1", features = ["rt-multi-thread"] }
 tempfile = "3"

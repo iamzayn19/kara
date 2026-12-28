@@ -221,9 +221,7 @@ impl Server {
                 return;
             }
             methods::SHUTDOWN => {
-                if let Some(s) = self.session.lock().await.as_mut() {
-                    s.inference.shutdown().await;
-                }
+                self.stop_runtime().await;
                 self.peer.respond(id, Ok(json!(null)));
                 tokio::time::sleep(std::time::Duration::from_millis(100)).await;
                 std::process::exit(0);
@@ -234,6 +232,22 @@ impl Server {
             )),
         };
         self.peer.respond(id, result);
+    }
+
+    /// Stops the turn in progress, then the model runtime. A turn holds the
+    /// session lock, so it must be cancelled first, and one that won't stop
+    /// must not keep gigabytes of model loaded after the editor has gone.
+    async fn stop_runtime(&self) {
+        if let Some(t) = self.cancel.lock().unwrap().as_ref() {
+            t.cancel();
+        }
+        let wait = std::time::Duration::from_secs(3);
+        if let Ok(mut guard) = tokio::time::timeout(wait, self.session.lock()).await {
+            if let Some(s) = guard.as_mut() {
+                s.inference.shutdown().await;
+            }
+        }
+        kara_inference::local::stop_all_runtimes();
     }
 
     async fn initialize(&self, params: Value) -> Result<Value, RpcError> {
@@ -733,7 +747,7 @@ impl Server {
                 .build()
                 .flatten()
             {
-                if entry.path() == dir {
+                if entry.path() == dir || entry.file_name() == ".git" {
                     continue;
                 }
                 let is_dir = entry.file_type().map(|t| t.is_dir()).unwrap_or(false);
@@ -1182,9 +1196,7 @@ pub fn serve_stdio(rt: &tokio::runtime::Runtime, opts: &Options) -> anyhow::Resu
             }
         }
         // stdin closed: the editor went away. Stop the model runtime.
-        if let Some(s) = server.session.lock().await.as_mut() {
-            s.inference.shutdown().await;
-        }
+        server.stop_runtime().await;
         drop(peer);
         drop(server);
         let _ = tokio::time::timeout(std::time::Duration::from_secs(1), writer).await;
