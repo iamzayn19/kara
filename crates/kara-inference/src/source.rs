@@ -429,25 +429,44 @@ fn memory_gate_message(model_id: &str, needed: u64, available: u64, total: u64) 
     Some(format!(
         "{model_id} needs about {} free to load safely right now, but only {} is available \
          (another program — possibly another Kara session — may already be using it). \
-         Close something and try again, or `kara config set inference.model auto` to let \
-         Kara pick a smaller model for this machine.",
+         Close something and try again, or choose a smaller model (`kara models`).",
         format_bytes(required),
         format_bytes(available),
     ))
 }
 
-/// The best model that is already downloaded and fits this machine.
-fn installed_choice(
+type Choice = (ModelSpec, u32, Option<Placement>);
+
+/// The first option that passes the memory gate, shortening its context
+/// (never below the model's minimum) before moving on to the next.
+fn loads_now(options: Vec<Choice>, fixed_context: bool, hw: &HardwareInfo) -> Option<Choice> {
+    options
+        .into_iter()
+        .find_map(|(spec, mut ctx, placement)| loop {
+            let needed = spec.memory_needed(ctx);
+            if memory_gate_message(&spec.id, needed, hw.available_ram, hw.total_ram).is_none() {
+                return Some((spec, ctx, placement));
+            }
+            if fixed_context || ctx <= spec.min_context {
+                return None;
+            }
+            ctx = (ctx / 2).max(spec.min_context);
+        })
+}
+
+/// Models already downloaded that fit this machine, best first.
+fn installed_choices(
     config: &Config,
     registry: &Registry,
     hw: &HardwareInfo,
     installed: impl Fn(&ModelSpec) -> bool,
-) -> Option<(ModelSpec, u32, Option<Placement>)> {
+) -> Vec<Choice> {
     recommend(registry, hw)
         .candidates
         .iter()
         .filter(|c| c.fits && registry.get(&c.id).is_some_and(&installed))
-        .find_map(|c| choose_model(config, registry, hw, Some(&c.id)).ok())
+        .filter_map(|c| choose_model(config, registry, hw, Some(&c.id)).ok())
+        .collect()
 }
 
 async fn resolve_local(req: ResolveRequest<'_>) -> anyhow::Result<InferenceSession> {
@@ -472,7 +491,9 @@ async fn resolve_local(req: ResolveRequest<'_>) -> anyhow::Result<InferenceSessi
         } else {
             // A model named for this run is never swapped for another one.
             let fallback = match req.model_override {
-                None => installed_choice(req.config, req.registry, &hw, |s| store.is_installed(s)),
+                None => installed_choices(req.config, req.registry, &hw, |s| store.is_installed(s))
+                    .into_iter()
+                    .next(),
                 Some(_) => None,
             };
             let Some(found) = fallback else {
@@ -534,7 +555,30 @@ async fn resolve_local(req: ResolveRequest<'_>) -> anyhow::Result<InferenceSessi
         hw.available_ram,
         hw.total_ram,
     ) {
-        return Ok(InferenceSession::none(msg));
+        let mut options = vec![(spec.clone(), ctx, placement.clone())];
+        // A model named for this run is never swapped for another one.
+        if req.model_override.is_none() {
+            options.extend(installed_choices(req.config, req.registry, &hw, |s| {
+                store.is_installed(s) && s.size_bytes < spec.size_bytes
+            }));
+        }
+        let fixed_context = req.config.inference.context_length > 0;
+        let Some(found) = loads_now(options, fixed_context, &hw) else {
+            return Ok(InferenceSession::none(msg));
+        };
+        req.ui.notice(&format!(
+            "Memory is tight right now: using {} with {}k tokens of context.",
+            found.0.name,
+            found.1 / 1024
+        ));
+        (spec, ctx, placement) = found;
+    }
+
+    if !spec.auto_select {
+        req.ui.notice(&format!(
+            "{} is too small for reliable code changes: use it for questions, and check anything it edits.",
+            spec.name
+        ));
     }
 
     let binary =
@@ -633,7 +677,9 @@ mod tests {
         let mut config = Config::default();
         config.inference.model = "qwen3-1.7b-q4_k_m".into();
         let pick = |have: &str| {
-            installed_choice(&config, &Registry::builtin(), &hw, |s| s.id == have)
+            installed_choices(&config, &Registry::builtin(), &hw, |s| s.id == have)
+                .into_iter()
+                .next()
                 .map(|(s, _, _)| s.id)
         };
         assert_eq!(pick("qwen3-4b-q4_k_m").as_deref(), Some("qwen3-4b-q4_k_m"));
@@ -643,6 +689,27 @@ mod tests {
             "installed but too big"
         );
         assert_eq!(pick("nothing"), None);
+    }
+
+    #[test]
+    fn tight_memory_shortens_context_then_tries_a_smaller_model() {
+        let reg = Registry::builtin();
+        let big = reg.get("qwen3-4b-q4_k_m").unwrap().clone();
+        let small = reg.get("qwen3-1.7b-q4_k_m").unwrap().clone();
+        let options = || vec![(big.clone(), 32768, None), (small.clone(), 16384, None)];
+        let pick = |available_gb: u64, fixed| {
+            let hw = HardwareInfo {
+                total_ram: 16 << 30,
+                available_ram: available_gb << 30,
+                ..Default::default()
+            };
+            loads_now(options(), fixed, &hw).map(|(s, ctx, _)| (s.id, ctx))
+        };
+        assert_eq!(pick(12, false), Some((big.id.clone(), 32768)));
+        assert_eq!(pick(8, false), Some((big.id.clone(), 16384)));
+        assert_eq!(pick(8, true), Some((small.id.clone(), 16384)));
+        assert_eq!(pick(4, false), Some((small.id.clone(), 8192)));
+        assert_eq!(pick(2, false), None);
     }
 
     fn tiny() -> HardwareInfo {
@@ -662,10 +729,7 @@ mod tests {
         // Technically more than `needed`, but inside the headroom: refuse.
         let msg = memory_gate_message("m", one_gb, one_gb + (one_gb / 10), plenty_total).unwrap();
         assert!(msg.contains("another Kara session"), "{msg}");
-        assert!(
-            msg.contains("kara config set inference.model auto"),
-            "{msg}"
-        );
+        assert!(msg.contains("kara models"), "{msg}");
     }
 
     #[test]

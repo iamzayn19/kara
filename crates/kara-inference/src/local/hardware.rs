@@ -66,6 +66,22 @@ impl HardwareInfo {
             },
             ..Default::default()
         };
+        #[cfg(target_os = "macos")]
+        if let Some(n) = probe("vm_stat", &[], Duration::from_secs(5))
+            .as_deref()
+            .and_then(reclaimable_from_vm_stat)
+        {
+            // Under memory pressure keep the lower of the two figures.
+            let calm = probe(
+                "sysctl",
+                &["-n", "kern.memorystatus_vm_pressure_level"],
+                Duration::from_secs(5),
+            )
+            .is_some_and(|l| l.trim() == "1");
+            if calm {
+                info.available_ram = info.available_ram.max(n);
+            }
+        }
 
         // Disk with the longest mount point that prefixes the models dir.
         let target = existing_ancestor(models_dir);
@@ -410,9 +426,44 @@ pub fn format_bytes(n: u64) -> String {
     }
 }
 
+/// Free, inactive and purgeable memory from `vm_stat`. sysinfo's figure also
+/// subtracts the compressor's pages, which none of those three include, so
+/// a Mac that has been up for days looks almost full when it isn't.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn reclaimable_from_vm_stat(out: &str) -> Option<u64> {
+    let page: u64 = out
+        .split("page size of ")
+        .nth(1)?
+        .split(' ')
+        .next()?
+        .parse()
+        .ok()?;
+    let count = |name: &str| -> Option<u64> {
+        let line = out.lines().find(|l| l.starts_with(name))?;
+        line.rsplit(' ').next()?.trim_end_matches('.').parse().ok()
+    };
+    let pages = count("Pages free:")? + count("Pages inactive:")? + count("Pages purgeable:")?;
+    Some(pages * page)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn vm_stat_counts_reclaimable_pages_only() {
+        let out = "Mach Virtual Memory Statistics: (page size of 16384 bytes)\n\
+                   Pages free:                                     20811.\n\
+                   Pages active:                                  328174.\n\
+                   Pages inactive:                                318707.\n\
+                   Pages purgeable:                                 3892.\n\
+                   Pages occupied by compressor:                  153461.\n";
+        assert_eq!(
+            reclaimable_from_vm_stat(out),
+            Some((20811 + 318707 + 3892) * 16384)
+        );
+        assert_eq!(reclaimable_from_vm_stat("nonsense"), None);
+    }
 
     #[test]
     fn detects_something_on_this_machine() {
