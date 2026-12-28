@@ -507,6 +507,40 @@ async fn an_edit_that_breaks_the_file_is_not_accepted() {
 }
 
 #[tokio::test]
+async fn a_file_left_broken_is_reported_whatever_the_model_claims() {
+    if !have("python3", "--version") {
+        return;
+    }
+    let repo = Repo::from_fixture("python-shop");
+    let line = repo
+        .read("shop/cart.py")
+        .lines()
+        .find(|l| l.starts_with("class "))
+        .unwrap()
+        .to_string();
+    let provider = Arc::new(ScriptedProvider::from_fn(
+        move |_: &ChatRequest, n| match n {
+            0 => call("read_file", json!({"path": "shop/cart.py"})),
+            1 => call(
+                "edit_file",
+                json!({"path": "shop/cart.py", "old_string": line, "new_string": "class Broken("}),
+            ),
+            _ => text("The code is free of syntax errors."),
+        },
+    ));
+    let mut h = Harness::new(&repo, provider, Mode::Workspace, Arc::new(DenyAll));
+    let r = h
+        .agent
+        .run_turn("rename the cart", AgentMode::Execute)
+        .await;
+    assert!(
+        r.summary.contains("left a syntax error in shop/cart.py"),
+        "{}",
+        r.summary
+    );
+}
+
+#[tokio::test]
 async fn an_answer_without_reading_code_is_sent_back_once() {
     let repo = Repo::from_fixture("python-shop");
     let provider = Arc::new(ScriptedProvider::from_fn(|_: &ChatRequest, n| match n {
