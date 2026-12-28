@@ -9,7 +9,10 @@ on:
     inputs:
       model:
         description: Registry model id
-        default: qwen3-1.7b-q4_k_m
+        default: qwen3.5-2b-q4_k_m
+      os:
+        description: Runner (windows-latest, ubuntu-latest, macos-latest)
+        default: windows-latest
       tasks:
         description: Task filter (comma-separated, prefix*)
         default: "python-*"
@@ -19,7 +22,10 @@ permissions:
 
 jobs:
   eval:
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.os }}
+    defaults:
+      run:
+        shell: bash
     timeout-minutes: 300
     steps:
       - uses: actions/checkout@v4

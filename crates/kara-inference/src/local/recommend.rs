@@ -23,6 +23,24 @@ pub enum Placement {
     Full,
     /// MoE experts offloaded to system RAM; slower but workable.
     PartialOffload,
+    /// A small model that the GPU cannot hold whole: RAM, plus whatever
+    /// layers fit on the GPU.
+    Ram,
+}
+
+/// Why `m` should not be loaded now, if it should not. A model held whole by
+/// a graphics card does not need the RAM.
+pub(crate) fn memory_gate(
+    m: &ModelSpec,
+    ctx: u32,
+    placement: Option<&Placement>,
+    hw: &HardwareInfo,
+    available: u64,
+) -> Option<String> {
+    if hw.has_discrete_gpu() && placement == Some(&Placement::Full) {
+        return None;
+    }
+    crate::source::memory_gate_message(&m.id, m.memory_needed(ctx), available, hw.total_ram)
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -83,6 +101,23 @@ fn plan_for(m: &ModelSpec, hw: &HardwareInfo) -> (Option<(u32, Placement)>, Stri
             );
         }
     }
+    // Small models are usable from RAM; big dense ones are too slow there.
+    if hw.has_discrete_gpu() && m.active_params_b <= 5.0 && !m.is_moe() {
+        let ram = hw.cpu_memory_budget();
+        let mut ctx = m.default_context;
+        while m.memory_needed(ctx) > ram && ctx > m.min_context {
+            ctx = (ctx / 2).max(m.min_context);
+        }
+        if m.memory_needed(ctx) <= ram {
+            return (
+                Some((ctx, Placement::Ram)),
+                format!(
+                    "too big for the GPU alone; runs from {} of RAM",
+                    format_bytes(ram)
+                ),
+            );
+        }
+    }
     (
         None,
         format!(
@@ -137,6 +172,13 @@ pub fn recommend(registry: &Registry, hw: &HardwareInfo) -> Recommendation {
         candidates.push(c);
     }
 
+    // Recommend only what the check at load time will accept, assuming half the
+    // memory can be free: what is free this minute changes too much.
+    let typical = hw.available_ram.max(hw.total_ram / 2);
+    eligible.retain(|(m, _, placement, _)| {
+        memory_gate(m, m.min_context, Some(placement), hw, typical).is_none()
+    });
+
     // Best score first; full placement beats partial offload at equal score.
     // Measured scores are only comparable with each other: use them when every
     // candidate has one, otherwise fall back to the provisional rank for all.
@@ -175,6 +217,7 @@ pub fn recommend(registry: &Registry, hw: &HardwareInfo) -> Recommendation {
                 match placement {
                     Placement::Full => format!("fully in {}", if hw.unified_memory { "unified memory" } else if hw.has_discrete_gpu() { "GPU memory" } else { "RAM" }),
                     Placement::PartialOffload => "experts offloaded to system RAM".to_string(),
+                    Placement::Ram => "in RAM, helped by the GPU".to_string(),
                 }
             );
             if m.eval_score.is_none() {
@@ -245,13 +288,13 @@ mod tests {
     #[test]
     fn four_gb_mac_gets_the_smallest_model_or_nothing() {
         // The low end this was asked to run on without hanging: either the
-        // smallest registry model (1.7B) fits, or Kara honestly says no
+        // smallest registry model (2B) fits, or Kara honestly says no
         // local model fits here — never something that silently overruns.
         let r = recommend(&Registry::builtin(), &mac(4));
         match r.model {
             Some(m) => {
                 assert_eq!(
-                    m.id, "qwen3-1.7b-q4_k_m",
+                    m.id, "qwen3.5-2b-q4_k_m",
                     "a 4 GB machine should only ever get the smallest model"
                 );
                 assert_eq!(r.placement, Some(Placement::Full));
@@ -267,6 +310,43 @@ mod tests {
         // Below every model's floor: must refuse, not squeeze something in.
         let r = recommend(&Registry::builtin(), &mac(2));
         assert!(r.model.is_none(), "{:?}", r.model.map(|m| m.id));
+    }
+
+    fn laptop(ram_gb: u64, vram: u64) -> HardwareInfo {
+        HardwareInfo {
+            os: "windows".into(),
+            arch: "x86_64".into(),
+            vulkan: true,
+            total_ram: (ram_gb << 30) - (300 << 20),
+            available_ram: (ram_gb << 30) * 45 / 100,
+            gpus: vec![Gpu {
+                name: "GPU".into(),
+                vram_bytes: Some(vram),
+                ..Default::default()
+            }],
+            disk_free: Some(100 << 30),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn ordinary_windows_laptops_get_a_model() {
+        // Built-in graphics report 128 MB to 2 GiB; a GTX 1650 has 4 GB.
+        for vram in [128 << 20, 1 << 30, (2 << 30) - 4096, 2 << 30, 4 << 30] {
+            for ram in [8, 16] {
+                let r = recommend(&Registry::builtin(), &laptop(ram, vram));
+                let m = r.model.expect(&r.summary);
+                let want = if ram == 8 { "qwen3.5-2b" } else { "qwen3.5-4b" };
+                assert!(m.id.starts_with(want), "{ram} GB, {vram} VRAM: {}", m.id);
+            }
+        }
+    }
+
+    #[test]
+    fn a_model_the_graphics_card_holds_is_not_refused_for_ram() {
+        let hw = laptop(32, 24 << 30);
+        let r = recommend(&Registry::builtin(), &hw);
+        assert_eq!(r.model.unwrap().id, "qwen3.6-35b-a3b-q4_k_m");
     }
 
     #[test]

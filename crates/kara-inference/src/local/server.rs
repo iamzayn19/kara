@@ -215,13 +215,22 @@ pub fn build_args(opts: &ServerOptions, port: u16) -> Vec<String> {
         "--jinja".into(),
         "--no-webui".into(),
         "--n-gpu-layers".into(),
-        if opts.gpu_layers < 0 {
+        if opts.gpu_layers < 0 && (cfg!(target_os = "macos") || opts.cpu_moe) {
             "999".into()
+        } else if opts.gpu_layers < 0 {
+            // As many layers as the GPU holds; the rest stay in RAM.
+            "auto".into()
         } else {
             opts.gpu_layers.to_string()
         },
         "--threads".into(),
         opts.threads.to_string(),
+        // One user, one conversation. The defaults keep several slots and up
+        // to 8 GB of old prompts in RAM.
+        "--parallel".into(),
+        "1".into(),
+        "--cache-ram".into(),
+        "0".into(),
     ];
     if opts.cpu_moe {
         args.push("--cpu-moe".into());
@@ -470,6 +479,14 @@ mod tests {
         let i = a.iter().position(|x| x == "--reasoning-budget").unwrap();
         assert_eq!(a[i + 1], "1024");
         assert!(a.windows(2).any(|w| w[0] == "--reasoning" && w[1] == "off"));
+    }
+
+    #[test]
+    fn old_prompts_are_not_kept_in_ram() {
+        let a = build_args(&opts(), 1);
+        for want in [["--cache-ram", "0"], ["--parallel", "1"]] {
+            assert!(a.windows(2).any(|w| w == want), "{a:?}");
+        }
     }
 
     #[test]

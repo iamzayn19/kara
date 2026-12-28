@@ -38,6 +38,10 @@ pub struct HardwareInfo {
     pub disk_free: Option<u64>,
 }
 
+/// Less video memory than this is not worth planning around. Windows reports
+/// up to 2 GiB for graphics built into the processor, which is really RAM.
+const MIN_VRAM: u64 = 3_000_000_000;
+
 impl HardwareInfo {
     pub fn detect(models_dir: &std::path::Path) -> HardwareInfo {
         use sysinfo::{Disks, System};
@@ -112,12 +116,10 @@ impl HardwareInfo {
             // macOS lets the GPU wire roughly 65-75% of RAM by default.
             return (self.total_ram as f64 * 0.70) as u64;
         }
-        if let Some(v) = self.gpus.iter().filter_map(|g| g.vram_bytes).max() {
-            if v > 2_000_000_000 {
-                return (v as f64 * 0.92) as u64;
-            }
+        match self.gpus.iter().filter_map(|g| g.vram_bytes).max() {
+            Some(v) if v > MIN_VRAM => (v as f64 * 0.92) as u64,
+            _ => self.cpu_memory_budget(),
         }
-        self.cpu_memory_budget()
     }
 
     /// RAM usable for CPU inference or for offloaded layers.
@@ -150,7 +152,7 @@ impl HardwareInfo {
             && self
                 .gpus
                 .iter()
-                .any(|g| g.vram_bytes.unwrap_or(0) > 2_000_000_000)
+                .any(|g| g.vram_bytes.unwrap_or(0) > MIN_VRAM)
     }
 
     pub fn accelerator(&self) -> &'static str {

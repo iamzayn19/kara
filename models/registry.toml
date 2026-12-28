@@ -95,6 +95,58 @@ quality_rank = 60
 auto_select = true
 
 [[model]]
+id = "qwen3.5-4b-q4_k_m"
+name = "Qwen3.5-4B"
+family = "qwen3.5"
+quantization = "Q4_K_M"
+params_b = 4.0
+active_params_b = 4.0
+architecture = "dense"
+license = "Apache-2.0"
+source = "huggingface"
+repo = "ggml-org/Qwen3.5-4B-GGUF"
+file = "Qwen3.5-4B-Q4_K_M.gguf"
+revision = "8d43d974efc48399cb58957ad49c8b26bf5a109c"
+sha256 = "217002fa8008ef4fc6d548353a3aebef055a96e6ff8e0e2c0953ef8254a89c14"
+size_bytes = 3032091584
+native_context = 262144
+default_context = 32768
+min_context = 8192
+kv_bytes_per_token = 32768
+tool_calling = "native"
+tier = "low"
+quality_rank = 35
+auto_select = true
+reasoning_budget = 1024
+notes = "For 8-16 GB machines. Its context takes a quarter of the memory Qwen3-4B needs."
+
+[[model]]
+id = "qwen3.5-2b-q4_k_m"
+name = "Qwen3.5-2B"
+family = "qwen3.5"
+quantization = "Q4_K_M"
+params_b = 2.0
+active_params_b = 2.0
+architecture = "dense"
+license = "Apache-2.0"
+source = "huggingface"
+repo = "unsloth/Qwen3.5-2B-GGUF"
+file = "Qwen3.5-2B-Q4_K_M.gguf"
+revision = "f6d5376be1edb4d416d56da11e5397a961aca8ae"
+sha256 = "aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223"
+size_bytes = 1280835840
+native_context = 262144
+default_context = 32768
+min_context = 8192
+kv_bytes_per_token = 12288
+tool_calling = "native"
+tier = "minimal"
+quality_rank = 12
+auto_select = true
+reasoning_budget = 512
+notes = "For laptops with 3-4 GB free. Fine for questions and small edits; check what it changes."
+
+[[model]]
 id = "qwen3-4b-q4_k_m"
 name = "Qwen3-4B"
 family = "qwen3"

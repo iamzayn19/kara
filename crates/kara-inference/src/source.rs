@@ -12,7 +12,7 @@
 
 use crate::local::hardware::{format_bytes, HardwareInfo};
 use crate::local::llamacpp::LlamaCppManager;
-use crate::local::recommend::{recommend, Placement};
+use crate::local::recommend::{memory_gate, recommend, Placement};
 use crate::local::registry::{ModelSpec, Registry};
 use crate::local::server::{reap_stale, LlamaServer, ServerOptions};
 use crate::local::store::ModelStore;
@@ -410,7 +410,12 @@ pub async fn ensure_runtime(
 /// *and* a hard ceiling against `total` that no "available" number can
 /// talk its way past — nothing gets to ask for more than half the
 /// machine's total memory in one shot, full stop.
-fn memory_gate_message(model_id: &str, needed: u64, available: u64, total: u64) -> Option<String> {
+pub(crate) fn memory_gate_message(
+    model_id: &str,
+    needed: u64,
+    available: u64,
+    total: u64,
+) -> Option<String> {
     let headroom = (needed * 35 / 100).max(512 << 20);
     let required = needed.saturating_add(headroom);
     if needed > total / 2 {
@@ -443,8 +448,7 @@ fn loads_now(options: Vec<Choice>, fixed_context: bool, hw: &HardwareInfo) -> Op
     options
         .into_iter()
         .find_map(|(spec, mut ctx, placement)| loop {
-            let needed = spec.memory_needed(ctx);
-            if memory_gate_message(&spec.id, needed, hw.available_ram, hw.total_ram).is_none() {
+            if memory_gate(&spec, ctx, placement.as_ref(), hw, hw.available_ram).is_none() {
                 return Some((spec, ctx, placement));
             }
             if fixed_context || ctx <= spec.min_context {
@@ -549,12 +553,7 @@ async fn resolve_local(req: ResolveRequest<'_>) -> anyhow::Result<InferenceSessi
     // machine under memory pressure right now (another Kara process already
     // holding a model in RAM, another app, swap) still got a fresh
     // multi-GB `llama-server` thrown at it and hung.
-    if let Some(msg) = memory_gate_message(
-        &spec.id,
-        spec.memory_needed(ctx),
-        hw.available_ram,
-        hw.total_ram,
-    ) {
+    if let Some(msg) = memory_gate(&spec, ctx, placement.as_ref(), &hw, hw.available_ram) {
         let mut options = vec![(spec.clone(), ctx, placement.clone())];
         // A model named for this run is never swapped for another one.
         if req.model_override.is_none() {
@@ -574,7 +573,7 @@ async fn resolve_local(req: ResolveRequest<'_>) -> anyhow::Result<InferenceSessi
         (spec, ctx, placement) = found;
     }
 
-    if !spec.auto_select {
+    if spec.tier == "minimal" {
         req.ui.notice(&format!(
             "{} is too small for reliable code changes: use it for questions, and check anything it edits.",
             spec.name
@@ -610,7 +609,21 @@ async fn resolve_local(req: ResolveRequest<'_>) -> anyhow::Result<InferenceSessi
             "stopped {reaped} local runtime process(es) left behind by an earlier Kara run"
         ));
     }
-    let server = LlamaServer::start(opts).await?;
+    let on_gpu = accelerated && opts.gpu_layers != 0;
+    let server = match LlamaServer::start(opts.clone()).await {
+        Err(e) if on_gpu && !hw.metal => {
+            req.ui.notice(&format!(
+                "The graphics driver could not run the model, using the processor instead. ({})",
+                e.to_string().lines().next().unwrap_or_default()
+            ));
+            let mut cpu = opts;
+            cpu.gpu_layers = 0;
+            cpu.cpu_moe = false;
+            cpu.extra_args.extend(["--device".into(), "none".into()]);
+            LlamaServer::start(cpu).await?
+        }
+        r => r?,
+    };
     let provider = OpenAiCompatProvider::new(&server.base_url, &spec.id)
         .with_label("local")
         .with_context_length(Some(ctx));
