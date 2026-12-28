@@ -841,12 +841,19 @@ mod tests {
             r#"#!/bin/sh
 case "$*" in *"--device none"*) ;; *) exit 1 ;; esac
 while [ "$1" != "--port" ]; do shift; done
-cd "$(dirname "$0")" && exec python3 -m http.server "$2" --bind 127.0.0.1
+exec python3 -c '
+import socket, sys
+s = socket.create_server(("127.0.0.1", int(sys.argv[1])))
+while True:
+    c = s.accept()[0]
+    c.recv(4096)
+    c.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+    c.close()
+' "$2"
 "#,
         )
         .unwrap();
         std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o755)).unwrap();
-        std::fs::write(d.path().join("health"), "ok").unwrap();
         std::fs::write(d.path().join("m.gguf"), "x").unwrap();
         let opts = ServerOptions {
             binary,
