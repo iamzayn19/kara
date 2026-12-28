@@ -11,6 +11,7 @@ pub mod approver;
 pub mod eval;
 pub mod prompts;
 pub mod session;
+mod syntax;
 
 pub use agent::{Agent, AgentSettings, EventFn, TurnResult, TurnStats};
 pub use approver::Approver;

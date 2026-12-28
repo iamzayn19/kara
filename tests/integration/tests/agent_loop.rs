@@ -433,6 +433,115 @@ async fn claiming_an_edit_that_never_applied_is_caught() {
 }
 
 #[tokio::test]
+async fn requests_fit_a_small_context_window() {
+    let repo = Repo::from_fixture("python-shop");
+    repo.write(
+        "big.py",
+        &"value = 'some long line of code here'\n".repeat(700),
+    );
+    let provider = Arc::new(ScriptedProvider::from_fn(|_: &ChatRequest, n| match n {
+        0..=2 => call("read_file", json!({"path": "big.py", "start": n + 1})),
+        _ => text("Read it."),
+    }));
+    let requests = provider.requests();
+    let mut h = Harness::new(&repo, provider, Mode::Workspace, Arc::new(DenyAll));
+    h.agent.settings.context_window = 8192;
+    let ask = "What is in the big file here?";
+    h.agent.run_turn(ask, AgentMode::Execute).await;
+    let reqs = requests.lock().unwrap();
+    assert_eq!(reqs.len(), 4);
+    for r in reqs.iter() {
+        let messages: usize = r.messages.iter().map(|m| m.estimated_tokens()).sum();
+        let tools: usize = r
+            .tools
+            .iter()
+            .map(|t| (t.name.len() + t.description.len() + t.parameters.to_string().len()) / 3)
+            .sum();
+        assert!(messages + tools < 8192, "{messages} + {tools}");
+        assert!(r.messages.iter().any(|m| m.content.starts_with(ask)));
+    }
+}
+
+#[tokio::test]
+async fn an_edit_that_breaks_the_file_is_not_accepted() {
+    // The product looks for `python3`, which Windows runners may not have.
+    if !have("python3", "--version") {
+        return;
+    }
+    let repo = Repo::from_fixture("python-shop");
+    let before = repo.read("shop/cart.py");
+    let line = before
+        .lines()
+        .find(|l| l.starts_with("class "))
+        .unwrap()
+        .to_string();
+    let edit = move |old: &str, new: &str| {
+        call(
+            "edit_file",
+            json!({"path": "shop/cart.py", "old_string": old, "new_string": new}),
+        )
+    };
+    let provider = Arc::new(ScriptedProvider::from_fn(
+        move |_: &ChatRequest, n| match n {
+            0 => call("read_file", json!({"path": "shop/cart.py"})),
+            1 => edit(&line, "class Broken("),
+            2 => text("Done, verified."),
+            3 => edit("class Broken(", &line),
+            _ => text("Repaired."),
+        },
+    ));
+    let requests = provider.requests();
+    let mut h = Harness::new(&repo, provider, Mode::Workspace, Arc::new(DenyAll));
+    h.agent.settings.verify_after_edit = false;
+    let r = h
+        .agent
+        .run_turn("rename the cart", AgentMode::Execute)
+        .await;
+    let reqs = requests.lock().unwrap();
+    assert!(last_tool_result(&reqs[2]).contains("no longer parses"));
+    let pushed_back = &reqs[3].messages.last().unwrap().content;
+    assert!(pushed_back.contains("no longer parses"), "{pushed_back}");
+    assert!(!last_tool_result(&reqs[4]).contains("no longer parses"));
+    assert_eq!(repo.read("shop/cart.py"), before);
+    assert!(!r.summary.contains("syntax error"), "{}", r.summary);
+}
+
+#[tokio::test]
+async fn an_answer_without_reading_code_is_sent_back_once() {
+    let repo = Repo::from_fixture("python-shop");
+    let provider = Arc::new(ScriptedProvider::from_fn(|_: &ChatRequest, n| match n {
+        1 => call("read_file", json!({"path": "shop/cart.py"})),
+        _ => text("In shop/cart.py."),
+    }));
+    let requests = provider.requests();
+    let mut h = Harness::new(&repo, provider, Mode::Workspace, Arc::new(DenyAll));
+    let ask = "Where is the cart discount calculated?";
+    let r = h.agent.run_turn(ask, AgentMode::Execute).await;
+    assert_eq!((r.stats.model_calls, r.stats.tool_calls), (3, 1));
+    h.agent.run_turn("thanks", AgentMode::Execute).await;
+    let reqs = requests.lock().unwrap();
+    assert_eq!(reqs.len(), 4, "small talk is not sent back");
+    let last = &reqs[1].messages.last().unwrap().content;
+    assert!(last.contains("without opening any file"), "{last}");
+}
+
+#[tokio::test]
+async fn overview_questions_come_with_the_docs() {
+    let repo = Repo::from_fixture("python-shop");
+    let readme = std::fs::read_to_string(repo.path().join("README.md")).unwrap();
+    let provider = Arc::new(ScriptedProvider::new(vec![text("A shop.")]));
+    let requests = provider.requests();
+    let mut h = Harness::new(&repo, provider, Mode::Workspace, Arc::new(DenyAll));
+    let ask = "Explain what this project does in a few sentences.";
+    h.agent.run_turn(ask, AgentMode::Execute).await;
+    let reqs = requests.lock().unwrap();
+    assert_eq!(reqs.len(), 1);
+    let user = &reqs[0].messages.last().unwrap().content;
+    let start: String = readme.trim().chars().take(200).collect();
+    assert!(user.contains(&start), "{user}");
+}
+
+#[tokio::test]
 async fn orientation_points_to_project_docs() {
     let repo = Repo::from_fixture("python-shop");
     let provider = Arc::new(ScriptedProvider::new(vec![text("ok")]));

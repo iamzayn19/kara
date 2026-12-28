@@ -115,6 +115,19 @@ const STOPWORDS: &[&str] = &[
     "then",
     "than",
     "which",
+    "where",
+    "tell",
+    "describe",
+    "summarize",
+    "summary",
+    "overview",
+    "sentence",
+    "sentences",
+    "few",
+    "project",
+    "app",
+    "application",
+    "codebase",
 ];
 
 /// Extract search terms from a natural-language task.

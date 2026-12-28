@@ -79,4 +79,10 @@ pub fn failing_nudge(command: &str, failed: &[String]) -> String {
     )
 }
 
+pub const UNREAD_NUDGE: &str = "You answered without opening any file, so that answer is a guess. Find and read the relevant code now (grep, find_symbol, read_file), then answer from what you read. If the question is not about this repository, just repeat your answer.";
+
+pub fn syntax_note(path: &str, error: &str) -> String {
+    format!("[kara: this edit broke {path}; it no longer parses. Read the file and repair it before anything else.\n{error}]")
+}
+
 pub const NO_CHANGE_NUDGE: &str = "Your edit attempts failed, so no files have been changed yet. Do not claim the change was made. Read the file again (read_file), copy the exact text for old_string, and retry; or explain why the change cannot be made.";
