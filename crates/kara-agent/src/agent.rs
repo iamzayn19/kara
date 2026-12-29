@@ -454,6 +454,8 @@ impl Agent {
             || task.split_whitespace().count() < 4
             || (is_overview(task) && !doc_excerpts(self.ctx.root()).is_empty());
         let mut empty_nudges = 0;
+        let mut window = self.settings.context_window as usize;
+        let mut model_retries = 0;
         // Files this turn's edits left unparseable, with the parser's error.
         let mut broken: BTreeMap<String, String> = BTreeMap::new();
         let mut broken_nudges = 0;
@@ -469,7 +471,7 @@ impl Agent {
                 final_text = "Cancelled by user.".into();
                 break;
             }
-            self.compact_if_needed(&mut messages, defs_tokens);
+            self.compact_if_needed(&mut messages, window, defs_tokens);
 
             let mut req_messages = messages.clone();
             if let Some(last) = req_messages.last_mut() {
@@ -497,6 +499,19 @@ impl Agent {
                     if self.ctx.cancel.is_cancelled() {
                         outcome = TurnOutcome::Cancelled;
                         final_text = "Cancelled by user.".into();
+                    } else if model_retries < 3 && kara_inference::is_context_overflow(&e) {
+                        // The token estimate was too low: trim harder.
+                        model_retries += 1;
+                        window = window * 3 / 4;
+                        continue;
+                    } else if model_retries < 3 && kara_inference::is_malformed_call(&e) {
+                        model_retries += 1;
+                        self.notice(
+                            NoticeLevel::Info,
+                            "the model wrote a broken tool call; asking it to try again",
+                        );
+                        messages.push(Message::user(prompts::MALFORMED_CALL));
+                        continue;
                     } else {
                         outcome = TurnOutcome::Error;
                         final_text = format!("Model error: {e}");
@@ -1061,8 +1076,7 @@ impl Agent {
 
     /// Keep the conversation inside the context window by eliding older tool
     /// output. The working memory (task state) carries what matters.
-    fn compact_if_needed(&self, messages: &mut [Message], defs_tokens: usize) {
-        let window = self.settings.context_window as usize;
+    fn compact_if_needed(&self, messages: &mut Vec<Message>, window: usize, defs_tokens: usize) {
         // An eighth is left for the reply and the working memory.
         let budget = (window * 65 / 100).min((window * 7 / 8).saturating_sub(defs_tokens));
         let total: usize = messages.iter().map(Message::estimated_tokens).sum();
@@ -1111,6 +1125,23 @@ impl Agent {
                 }
             }
             cap /= 2;
+        }
+        // Many short steps: forget the oldest ones, call and results together.
+        while current > budget {
+            let Some(at) = messages.iter().position(|m| !m.tool_calls.is_empty()) else {
+                break;
+            };
+            let len = 1 + messages[at + 1..]
+                .iter()
+                .take_while(|m| m.role == Role::Tool)
+                .count();
+            if at + len + keep_tail > messages.len() {
+                break;
+            }
+            current -= messages
+                .drain(at..at + len)
+                .map(|m| m.estimated_tokens())
+                .sum::<usize>();
         }
     }
 

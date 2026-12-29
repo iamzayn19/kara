@@ -159,3 +159,16 @@ pub trait InferenceProvider: Send + Sync {
         cancel: &CancellationToken,
     ) -> anyhow::Result<ChatResponse>;
 }
+
+/// llama.cpp, vLLM and OpenAI word this differently.
+pub fn is_context_overflow(e: &anyhow::Error) -> bool {
+    let e = e.to_string().to_lowercase();
+    e.contains("exceed_context_size")
+        || e.contains("context_length_exceeded")
+        || e.contains("maximum context length")
+}
+
+/// llama.cpp rejects a tool call whose arguments are not valid JSON.
+pub fn is_malformed_call(e: &anyhow::Error) -> bool {
+    e.to_string().contains("Failed to parse tool call")
+}

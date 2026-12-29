@@ -39,6 +39,9 @@ pub struct ScriptCall {
     pub arguments: Value,
 }
 
+/// `text(&format!("{FAILS}message"))` makes the request fail with `message`.
+pub const FAILS: &str = "\0fails:";
+
 pub fn text(content: &str) -> ChatResponse {
     ChatResponse {
         content: content.to_string(),
@@ -151,6 +154,9 @@ impl InferenceProvider for ScriptedProvider {
                 .pop_front()
                 .unwrap_or_else(|| text("(script exhausted)")),
         };
+        if let Some(e) = resp.content.strip_prefix(FAILS) {
+            anyhow::bail!("{e}");
+        }
         for word in resp.content.split_inclusive(' ') {
             on_event(StreamEvent::Text(word.to_string()));
         }

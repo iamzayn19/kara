@@ -5,7 +5,7 @@
 use kara_agent::approver::{ApproveOrdinary, DenyAll};
 use kara_agent::AgentSettings;
 use kara_core::permissions::Mode;
-use kara_inference::scripted::{call, text, ScriptedProvider};
+use kara_inference::scripted::{call, text, ScriptedProvider, FAILS};
 use kara_inference::{ChatRequest, ChatResponse, Role};
 use kara_integration_tests::*;
 use kara_protocol::{AgentEvent, AgentMode, TurnOutcome};
@@ -300,7 +300,7 @@ async fn review_mode_receives_the_diff() {
 async fn context_is_compacted_on_long_tasks() {
     let repo = Repo::from_fixture("python-shop");
     let provider = Arc::new(ScriptedProvider::from_fn(|_: &ChatRequest, n| {
-        if n < 12 {
+        if n < 30 {
             // Distinct reads so the stall guard does not trigger.
             call(
                 "read_range",
@@ -312,7 +312,7 @@ async fn context_is_compacted_on_long_tasks() {
     }));
     let requests = provider.requests();
     let settings = AgentSettings {
-        context_window: 4000,
+        context_window: 8192,
         ..Default::default()
     };
     let mut h = Harness::with_settings(
@@ -325,10 +325,9 @@ async fn context_is_compacted_on_long_tasks() {
     let r = h.agent.run_turn("read a lot", AgentMode::Execute).await;
     assert_eq!(r.outcome, TurnOutcome::Completed);
     let reqs = requests.lock().unwrap();
-    let last = reqs.last().unwrap();
     assert!(
-        last.messages
-            .iter()
+        reqs.iter()
+            .flat_map(|r| &r.messages)
             .any(|m| m.content.starts_with("[elided")),
         "older tool output was elided"
     );
@@ -538,6 +537,65 @@ async fn a_file_left_broken_is_reported_whatever_the_model_claims() {
         "{}",
         r.summary
     );
+}
+
+#[tokio::test]
+async fn a_broken_tool_call_or_a_full_context_does_not_end_the_turn() {
+    let repo = Repo::from_fixture("python-shop");
+    let provider = Arc::new(ScriptedProvider::from_fn(|_: &ChatRequest, n| match n {
+        0 | 2 | 4 => call("read_file", json!({"path": "shop/cart.py", "start": n + 1})),
+        1 => text(&format!(
+            "{FAILS}500: Failed to parse tool call arguments as JSON"
+        )),
+        3 => text(&format!("{FAILS}400: exceed_context_size_error")),
+        _ => text("The cart is in shop/cart.py."),
+    }));
+    let requests = provider.requests();
+    let mut h = Harness::new(&repo, provider, Mode::Workspace, Arc::new(DenyAll));
+    let r = h
+        .agent
+        .run_turn("explain the cart code here", AgentMode::Execute)
+        .await;
+    assert_eq!(r.outcome, TurnOutcome::Completed, "{}", r.summary);
+    let reqs = requests.lock().unwrap();
+    assert_eq!(reqs.len(), 6);
+    assert!(reqs[2]
+        .messages
+        .iter()
+        .any(|m| m.content.contains("not valid JSON")));
+}
+
+#[tokio::test]
+async fn many_short_steps_still_fit_a_small_context_window() {
+    let repo = Repo::from_fixture("python-shop");
+    let provider = Arc::new(ScriptedProvider::from_fn(|_: &ChatRequest, n| match n {
+        0..=39 => call(
+            "grep",
+            json!({"pattern": format!("no_such_name_{n}_{}", "x".repeat(300))}),
+        ),
+        _ => text("Nothing found."),
+    }));
+    let requests = provider.requests();
+    let mut h = Harness::new(&repo, provider, Mode::Workspace, Arc::new(DenyAll));
+    h.agent.settings.context_window = 8192;
+    let ask = "find these names in the code";
+    h.agent.run_turn(ask, AgentMode::Execute).await;
+    let reqs = requests.lock().unwrap();
+    assert!(reqs.len() > 30, "{}", reqs.len());
+    for r in reqs.iter() {
+        let total: usize = r.messages.iter().map(|m| m.estimated_tokens()).sum();
+        assert!(total < 6200, "{total}");
+        assert!(r.messages.iter().any(|m| m.content.starts_with(ask)));
+        // Every result still follows the call it answers.
+        for (i, m) in r.messages.iter().enumerate() {
+            if m.role == Role::Tool {
+                assert!(matches!(
+                    r.messages[i - 1].role,
+                    Role::Tool | Role::Assistant
+                ));
+            }
+        }
+    }
 }
 
 #[tokio::test]

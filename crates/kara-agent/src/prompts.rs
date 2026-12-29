@@ -79,6 +79,8 @@ pub fn failing_nudge(command: &str, failed: &[String]) -> String {
     )
 }
 
+pub const MALFORMED_CALL: &str = "[kara: your last tool call was not valid JSON, so nothing ran. Send it again: one call, every string closed, quotes and backslashes escaped, and shorter if it was long.]";
+
 pub const UNREAD_NUDGE: &str = "You answered without opening any file, so that answer is a guess. Find and read the relevant code now (grep, find_symbol, read_file), then answer from what you read. If the question is not about this repository, just repeat your answer.";
 
 pub fn syntax_note(path: &str, error: &str) -> String {
