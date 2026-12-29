@@ -227,12 +227,14 @@ pub fn build_args(opts: &ServerOptions, port: u16) -> Vec<String> {
         },
         "--threads".into(),
         opts.threads.to_string(),
-        // One user, one conversation. The defaults keep several slots and up
-        // to 8 GB of old prompts in RAM.
+        // One user, one conversation. The defaults keep several slots, up to
+        // 8 GB of old prompts and 32 snapshots (about 30 MB each) in RAM.
         "--parallel".into(),
         "1".into(),
         "--cache-ram".into(),
         "0".into(),
+        "--ctx-checkpoints".into(),
+        "2".into(),
     ];
     if opts.cpu_moe {
         args.push("--cpu-moe".into());
@@ -494,7 +496,11 @@ mod tests {
     #[test]
     fn old_prompts_are_not_kept_in_ram() {
         let a = build_args(&opts(), 1);
-        for want in [["--cache-ram", "0"], ["--parallel", "1"]] {
+        for want in [
+            ["--cache-ram", "0"],
+            ["--parallel", "1"],
+            ["--ctx-checkpoints", "2"],
+        ] {
             assert!(a.windows(2).any(|w| w == want), "{a:?}");
         }
     }

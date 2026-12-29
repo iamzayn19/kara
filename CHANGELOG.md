@@ -18,6 +18,7 @@ All notable changes are documented here. The format follows
 
 ### Fixed
 
+- The local model server no longer takes more memory with every step.
 - A broken tool call from the model, or a conversation that outgrows its
   context, is retried instead of ending the task.
 
