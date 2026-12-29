@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.2
+
+- Uses Kara 0.1.2: a local model on laptops with 2 and 4 GB of memory, and
+  faster answers in longer tasks.
+
 ## 0.1.1
 
 - Published as `iamzayn19.kara-agent` ("Kara Agent").

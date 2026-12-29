@@ -6,6 +6,8 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-29
+
 ### Changed
 
 - Laptops with 2 and 4 GB of memory get a local model too (Qwen3.5-0.8B and
