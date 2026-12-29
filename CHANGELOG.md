@@ -11,8 +11,8 @@ All notable changes are documented here. The format follows
 ### Changed
 
 - Laptops with 2 and 4 GB of memory get a local model too (Qwen3.5-0.8B and
-  2B). When little memory is free, Kara reads the model from disk as it runs,
-  slower, instead of refusing to start.
+  2B). When little memory is free, Kara reads the model from disk as it runs
+  instead of refusing to start, and says so when that will be very slow.
 - Local models answer faster in longer tasks: each step no longer makes the
   model read the whole conversation again.
 

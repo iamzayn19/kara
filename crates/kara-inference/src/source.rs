@@ -620,10 +620,19 @@ async fn resolve_local(req: ResolveRequest<'_>) -> anyhow::Result<InferenceSessi
                 let Some(found) = loads_slowly(&options, &hw) else {
                     return Ok(InferenceSession::none(msg));
                 };
-                req.ui.notice(&format!(
-                    "Little memory is free, so {} is read from disk as it runs. It works, but slower; closing other programs speeds it up.",
-                    found.0.name
-                ));
+                let free = hw.available_ram;
+                req.ui.notice(&if found.0.memory_needed_low(found.1) <= free {
+                    format!(
+                        "Little memory is free, so {} is read from disk as it runs. It works, but slower; closing other programs speeds it up.",
+                        found.0.name
+                    )
+                } else {
+                    format!(
+                        "Only {} of memory is free, less than {} takes: expect about a word per second or less. Close other programs, or use a smaller model (`kara models`) or another machine (`kara connect`).",
+                        format_bytes(free),
+                        found.0.name
+                    )
+                });
                 low_memory = true;
                 found
             }

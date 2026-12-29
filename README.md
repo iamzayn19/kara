@@ -26,7 +26,7 @@ and adapts:
 | Machine | What happens |
 |---|---|
 | 2 GB laptop | Kara runs fully as an agent, with an optional 0.8B local model (asked before any download). Good for questions, weak at code changes; `kara connect` or an endpoint such as Ollama, LM Studio or vLLM does better. |
-| 4 GB laptop | The same, with a 2B model. When little memory is free, the model is read from disk as it runs: slower, but it works. |
+| 4 GB laptop | The same, with a 2B model when about 1.7 GB is free, else the 0.8B one. With less free memory than the model file takes, answers drop below a word per second. |
 | 8 GB laptop | The same 2B model, held in memory. Check its edits. |
 | 16 GB laptop | The same, with a 4B model. |
 | Workstation with a large GPU | Same Kara, with a large local model, and it can share that inference with your other machines (`kara serve --inference`). |

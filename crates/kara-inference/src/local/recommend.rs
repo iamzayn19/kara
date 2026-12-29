@@ -180,7 +180,14 @@ pub fn recommend(registry: &Registry, hw: &HardwareInfo) -> Recommendation {
     });
 
     // Small machines: a small model can leave its weights on disk and read them
-    // as needed. Slow beats none.
+    // as needed. Slow beats none, but once the free memory is smaller than the
+    // file it drops below a word per second, so then only the smallest counts.
+    let smallest = registry
+        .models
+        .iter()
+        .filter(|m| m.tier == "minimal" && m.auto_select)
+        .map(|m| m.size_bytes)
+        .min();
     for (m, c) in registry.models.iter().zip(&mut candidates) {
         if m.tier != "minimal"
             || !m.auto_select
@@ -191,11 +198,15 @@ pub fn recommend(registry: &Registry, hw: &HardwareInfo) -> Recommendation {
             continue;
         }
         c.fits = true;
-        c.context = m.min_context;
-        c.memory_needed = m.memory_needed_low(m.min_context);
         c.placement = Some(Placement::Full);
         c.reason = "runs with little memory, slower".into();
-        eligible.push((m, m.min_context, Placement::Full, c.disk_ok));
+        if m.memory_needed_low(m.min_context) > hw.available_ram && Some(m.size_bytes) != smallest {
+            c.reason = "very slow with the memory that is free now".into();
+        } else {
+            eligible.push((m, m.min_context, Placement::Full, c.disk_ok));
+        }
+        c.context = m.min_context;
+        c.memory_needed = m.memory_needed_low(m.min_context);
     }
 
     // Best score first; full placement beats partial offload at equal score.
@@ -313,6 +324,14 @@ mod tests {
                 assert!(id.starts_with(want), "{ram} GB {}: {id}", hw.os);
             }
         }
+    }
+
+    #[test]
+    fn a_busy_small_laptop_gets_the_smallest_model() {
+        let mut hw = laptop(4, 128 << 20);
+        hw.available_ram = 1200 << 20;
+        let r = recommend(&Registry::builtin(), &hw);
+        assert_eq!(r.model.unwrap().id, "qwen3.5-0.8b-q4_k_m");
     }
 
     fn laptop(ram_gb: u64, vram: u64) -> HardwareInfo {
