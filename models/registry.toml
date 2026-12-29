@@ -147,6 +147,32 @@ reasoning_budget = 512
 notes = "For laptops with 3-4 GB free. Fine for questions and small edits; check what it changes."
 
 [[model]]
+id = "qwen3.5-0.8b-q4_k_m"
+name = "Qwen3.5-0.8B"
+family = "qwen3.5"
+quantization = "Q4_K_M"
+params_b = 0.8
+active_params_b = 0.8
+architecture = "dense"
+license = "Apache-2.0"
+source = "huggingface"
+repo = "unsloth/Qwen3.5-0.8B-GGUF"
+file = "Qwen3.5-0.8B-Q4_K_M.gguf"
+revision = "6ab461498e2023f6e3c1baea90a8f0fe38ab64d0"
+sha256 = "bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517"
+size_bytes = 532517120
+native_context = 262144
+default_context = 16384
+min_context = 8192
+kv_bytes_per_token = 12288
+tool_calling = "native"
+tier = "minimal"
+quality_rank = 5
+auto_select = true
+reasoning_budget = 512
+notes = "For 2 GB machines. Answers questions; often gets code changes wrong."
+
+[[model]]
 id = "qwen3-4b-q4_k_m"
 name = "Qwen3-4B"
 family = "qwen3"

@@ -179,6 +179,25 @@ pub fn recommend(registry: &Registry, hw: &HardwareInfo) -> Recommendation {
         memory_gate(m, m.min_context, Some(placement), hw, typical).is_none()
     });
 
+    // Small machines: a small model can leave its weights on disk and read them
+    // as needed. Slow beats none.
+    for (m, c) in registry.models.iter().zip(&mut candidates) {
+        if m.tier != "minimal"
+            || !m.auto_select
+            || !PERMITTED_LICENSES.contains(&m.license.as_str())
+            || eligible.iter().any(|e| e.0.id == m.id)
+            || !m.runs_from_disk(hw.total_ram)
+        {
+            continue;
+        }
+        c.fits = true;
+        c.context = m.min_context;
+        c.memory_needed = m.memory_needed_low(m.min_context);
+        c.placement = Some(Placement::Full);
+        c.reason = "runs with little memory, slower".into();
+        eligible.push((m, m.min_context, Placement::Full, c.disk_ok));
+    }
+
     // Best score first; full placement beats partial offload at equal score.
     // Measured scores are only comparable with each other: use them when every
     // candidate has one, otherwise fall back to the provisional rank for all.
@@ -286,30 +305,14 @@ mod tests {
     }
 
     #[test]
-    fn four_gb_mac_gets_the_smallest_model_or_nothing() {
-        // The low end this was asked to run on without hanging: either the
-        // smallest registry model (2B) fits, or Kara honestly says no
-        // local model fits here — never something that silently overruns.
-        let r = recommend(&Registry::builtin(), &mac(4));
-        match r.model {
-            Some(m) => {
-                assert_eq!(
-                    m.id, "qwen3.5-2b-q4_k_m",
-                    "a 4 GB machine should only ever get the smallest model"
-                );
-                assert_eq!(r.placement, Some(Placement::Full));
-            }
-            None => {
-                // Also acceptable: honest refusal rather than a bad fit.
+    fn small_laptops_get_a_small_model_never_nothing() {
+        for (ram, want) in [(2, "qwen3.5-0.8b"), (3, "qwen3.5-"), (4, "qwen3.5-2b")] {
+            for hw in [mac(ram), laptop(ram, 128 << 20)] {
+                let r = recommend(&Registry::builtin(), &hw);
+                let id = r.model.expect(&r.summary).id;
+                assert!(id.starts_with(want), "{ram} GB {}: {id}", hw.os);
             }
         }
-    }
-
-    #[test]
-    fn two_gb_mac_gets_nothing_not_a_bad_fit() {
-        // Below every model's floor: must refuse, not squeeze something in.
-        let r = recommend(&Registry::builtin(), &mac(2));
-        assert!(r.model.is_none(), "{:?}", r.model.map(|m| m.id));
     }
 
     fn laptop(ram_gb: u64, vram: u64) -> HardwareInfo {
@@ -415,8 +418,8 @@ mod tests {
         let r = recommend(
             &Registry::builtin(),
             &HardwareInfo {
-                total_ram: 4 << 30,
-                available_ram: 2 << 30,
+                total_ram: 1 << 30,
+                available_ram: 1 << 29,
                 ..Default::default()
             },
         );

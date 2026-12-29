@@ -6,6 +6,19 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Laptops with 2 and 4 GB of memory get a local model too (Qwen3.5-0.8B and
+  2B). When little memory is free, Kara reads the model from disk as it runs,
+  slower, instead of refusing to start.
+- Local models answer faster in longer tasks: each step no longer makes the
+  model read the whole conversation again.
+
+### Fixed
+
+- A broken tool call from the model, or a conversation that outgrows its
+  context, is retried instead of ending the task.
+
 ## [0.1.1] - 2026-12-29
 
 ### Added

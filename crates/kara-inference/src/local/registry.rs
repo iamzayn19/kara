@@ -82,6 +82,17 @@ impl ModelSpec {
         self.size_bytes + self.kv_bytes_per_token * ctx as u64 + OVERHEAD
     }
 
+    /// Memory needed when the weights are read from disk as they are used, so
+    /// the system can drop them again. Slower, but it does not run out.
+    pub fn memory_needed_low(&self, ctx: u32) -> u64 {
+        self.size_bytes + self.kv_bytes_per_token * ctx as u64 + (300 << 20)
+    }
+
+    /// Whether that is a sane share of a machine with `total` bytes.
+    pub fn runs_from_disk(&self, total: u64) -> bool {
+        self.memory_needed_low(self.min_context) <= total / 20 * 11
+    }
+
     pub fn is_moe(&self) -> bool {
         self.architecture == "moe"
     }

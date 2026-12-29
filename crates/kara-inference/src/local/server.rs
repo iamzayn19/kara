@@ -19,6 +19,8 @@ pub struct ServerOptions {
     pub gpu_layers: i32,
     /// Keep MoE expert weights in system RAM (`--cpu-moe`).
     pub cpu_moe: bool,
+    /// Keep the weights as droppable disk pages and use small work buffers.
+    pub low_memory: bool,
     /// CPU threads llama-server may use. Left unset, it defaults to every
     /// logical core, which is fine on a machine with cores to spare and
     /// genuinely freezes one that doesn't — a budget laptop's 4 weak cores
@@ -235,6 +237,13 @@ pub fn build_args(opts: &ServerOptions, port: u16) -> Vec<String> {
     if opts.cpu_moe {
         args.push("--cpu-moe".into());
     }
+    if opts.low_memory {
+        // Repacking copies the weights into memory that cannot be dropped, and
+        // so does a GPU that shares the machine's memory.
+        for a in ["--no-repack", "--ubatch-size", "256", "--device", "none"] {
+            args.push(a.into());
+        }
+    }
     if matches!(opts.reasoning.as_str(), "on" | "off") {
         args.push("--reasoning".into());
         args.push(opts.reasoning.clone());
@@ -442,6 +451,7 @@ mod tests {
             context: 32768,
             gpu_layers: -1,
             cpu_moe: false,
+            low_memory: false,
             threads: 4,
             alias: "kara".into(),
             reasoning: "auto".into(),
@@ -487,6 +497,16 @@ mod tests {
         for want in [["--cache-ram", "0"], ["--parallel", "1"]] {
             assert!(a.windows(2).any(|w| w == want), "{a:?}");
         }
+    }
+
+    #[test]
+    fn low_memory_keeps_the_weights_droppable() {
+        let mut o = opts();
+        assert!(!build_args(&o, 1).contains(&"--no-repack".to_string()));
+        o.low_memory = true;
+        let a = build_args(&o, 1);
+        assert!(a.contains(&"--no-repack".to_string()));
+        assert!(a.windows(2).any(|w| w == ["--device", "none"]), "{a:?}");
     }
 
     #[test]

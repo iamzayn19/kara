@@ -458,6 +458,28 @@ fn loads_now(options: Vec<Choice>, fixed_context: bool, hw: &HardwareInfo) -> Op
         })
 }
 
+/// What to run when nothing passes the memory gate: the first option that fits
+/// in what is free with its weights read from disk, else the smallest one.
+/// `None` when even that is too much for the machine.
+fn loads_slowly(options: &[Choice], hw: &HardwareInfo) -> Option<Choice> {
+    let mut small: Vec<&Choice> = options
+        .iter()
+        .filter(|(m, ..)| m.runs_from_disk(hw.total_ram))
+        .collect();
+    small.sort_by_key(|(m, ..)| {
+        let need = m.memory_needed_low(m.min_context);
+        // Stable: the ones that fit keep their best-first order.
+        if need <= hw.available_ram {
+            0
+        } else {
+            need
+        }
+    });
+    small
+        .first()
+        .map(|(m, ctx, p)| (m.clone(), (*ctx).min(m.min_context), p.clone()))
+}
+
 /// Models already downloaded that fit this machine, best first.
 fn installed_choices(
     config: &Config,
@@ -569,6 +591,7 @@ async fn resolve_local(req: ResolveRequest<'_>) -> anyhow::Result<InferenceSessi
         });
     }
 
+    let mut low_memory = false;
     // Live safety gate, re-checked on every start — not just when a model is
     // first recommended. A model picked in an earlier session (or `--model`)
     // skips the recommender's own fit check entirely, which is how a
@@ -584,14 +607,27 @@ async fn resolve_local(req: ResolveRequest<'_>) -> anyhow::Result<InferenceSessi
             }));
         }
         let fixed_context = req.config.inference.context_length > 0;
-        let Some(found) = loads_now(options, fixed_context, &hw) else {
-            return Ok(InferenceSession::none(msg));
+        let found = match loads_now(options.clone(), fixed_context, &hw) {
+            Some(found) => {
+                req.ui.notice(&format!(
+                    "Memory is tight right now: using {} with {}k tokens of context.",
+                    found.0.name,
+                    found.1 / 1024
+                ));
+                found
+            }
+            None => {
+                let Some(found) = loads_slowly(&options, &hw) else {
+                    return Ok(InferenceSession::none(msg));
+                };
+                req.ui.notice(&format!(
+                    "Little memory is free, so {} is read from disk as it runs. It works, but slower; closing other programs speeds it up.",
+                    found.0.name
+                ));
+                low_memory = true;
+                found
+            }
         };
-        req.ui.notice(&format!(
-            "Memory is tight right now: using {} with {}k tokens of context.",
-            found.0.name,
-            found.1 / 1024
-        ));
         (spec, ctx, placement) = found;
     }
 
@@ -611,8 +647,13 @@ async fn resolve_local(req: ResolveRequest<'_>) -> anyhow::Result<InferenceSessi
         model_path: store.path_for(&spec),
         host: local.bind_host.clone(),
         context: ctx,
-        gpu_layers: if accelerated { local.gpu_layers } else { 0 },
+        gpu_layers: if accelerated && !low_memory {
+            local.gpu_layers
+        } else {
+            0
+        },
         cpu_moe: placement == Some(Placement::PartialOffload),
+        low_memory,
         threads: hw.inference_threads(),
         alias: spec.id.clone(),
         reasoning: req.config.inference.reasoning.clone(),
@@ -735,10 +776,33 @@ mod tests {
         assert_eq!(pick(2, false), None);
     }
 
+    #[test]
+    fn a_full_machine_still_runs_a_small_model() {
+        let reg = Registry::builtin();
+        let options: Vec<Choice> = ["qwen3.5-4b-q4_k_m", "qwen3.5-2b-q4_k_m"]
+            .iter()
+            .map(|id| (reg.get(id).unwrap().clone(), 32768, None))
+            .collect();
+        let pick = |total_gb: u64, free_mb: u64| {
+            let hw = HardwareInfo {
+                total_ram: total_gb << 30,
+                available_ram: free_mb << 20,
+                ..Default::default()
+            };
+            assert!(loads_now(options.clone(), false, &hw).is_none());
+            loads_slowly(&options, &hw).map(|(m, ctx, _)| (m.name, ctx))
+        };
+        let two = Some(("Qwen3.5-2B".to_string(), 8192));
+        assert_eq!(pick(8, 2000), two, "the one that fits in what is free");
+        assert_eq!(pick(4, 300), two, "nothing fits: the smallest");
+        assert_eq!(pick(16, 2500), two);
+        assert_eq!(pick(2, 300), None, "too big for the machine");
+    }
+
     fn tiny() -> HardwareInfo {
         HardwareInfo {
-            total_ram: 4 << 30,
-            available_ram: 2 << 30,
+            total_ram: 1 << 30,
+            available_ram: 1 << 29,
             ..Default::default()
         }
     }
@@ -862,6 +926,7 @@ while True:
             context: 8192,
             gpu_layers: -1,
             cpu_moe: false,
+            low_memory: false,
             threads: 1,
             alias: "m".into(),
             reasoning: "auto".into(),

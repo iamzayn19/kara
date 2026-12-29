@@ -89,7 +89,8 @@ planning. Add or override entries in `models.toml` in Kara's config directory.
 | mid | Qwen3.6-27B | Q4_K_M | 19.1 GB | Dense; needs the whole model in fast memory. |
 | mid-low | Qwen3-14B | Q4_K_M | 9.0 GB | |
 | low | Qwen3.5-4B | Q4_K_M | 3.0 GB | Default on 16 GB machines; needs about 5 GB free. |
-| minimal | Qwen3.5-2B | Q4_K_M | 1.3 GB | Default on 8 GB machines; needs about 3 GB free. |
+| minimal | Qwen3.5-2B | Q4_K_M | 1.3 GB | Default on 4 and 8 GB machines. Read from disk as it runs when less than about 3 GB is free. |
+| minimal | Qwen3.5-0.8B | Q4_K_M | 0.5 GB | Default on 2 GB machines. For questions; often gets code changes wrong. |
 | low | Qwen3-4B | Q4_K_M | 2.5 GB | Runs on 8-16 GB machines; thinking capped at 1024 tokens per step. |
 | minimal | Qwen3-1.7B | Q4_K_M | 1.3 GB | Not auto-selected; for smoke tests. |
 | mid | Qwen3.8-27B | Q4_K_M | 19.0 GB | Newer release; manual selection only until evaluated. |
