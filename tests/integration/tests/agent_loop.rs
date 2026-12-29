@@ -599,6 +599,26 @@ async fn many_short_steps_still_fit_a_small_context_window() {
 }
 
 #[tokio::test]
+async fn each_request_only_adds_to_the_one_before() {
+    let repo = Repo::from_fixture("python-shop");
+    let provider = Arc::new(ScriptedProvider::from_fn(|_: &ChatRequest, n| match n {
+        0..=4 => call("read_file", json!({"path": "shop/cart.py", "start": n + 1})),
+        _ => text("The cart is in shop/cart.py."),
+    }));
+    let requests = provider.requests();
+    let mut h = Harness::new(&repo, provider, Mode::Workspace, Arc::new(DenyAll));
+    h.agent
+        .run_turn("explain the cart code here", AgentMode::Execute)
+        .await;
+    let reqs = requests.lock().unwrap();
+    for pair in reqs.windows(2) {
+        for (a, b) in pair[0].messages.iter().zip(&pair[1].messages) {
+            assert_eq!(a.content, b.content, "a local model would re-read this");
+        }
+    }
+}
+
+#[tokio::test]
 async fn an_answer_without_reading_code_is_sent_back_once() {
     let repo = Repo::from_fixture("python-shop");
     let provider = Arc::new(ScriptedProvider::from_fn(|_: &ChatRequest, n| match n {

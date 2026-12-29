@@ -473,15 +473,17 @@ impl Agent {
             }
             self.compact_if_needed(&mut messages, window, defs_tokens);
 
-            let mut req_messages = messages.clone();
-            if let Some(last) = req_messages.last_mut() {
-                if last.role == Role::Tool {
+            // Kept in the history, not only in this request: a local model
+            // re-reads everything after the first changed character.
+            if let Some(last) = messages.last_mut() {
+                let state = self.state.render();
+                if last.role == Role::Tool && !last.content.ends_with(&state) {
                     last.content.push_str("\n\n");
-                    last.content.push_str(&self.state.render());
+                    last.content.push_str(&state);
                 }
             }
             let request = ChatRequest {
-                messages: req_messages,
+                messages: messages.clone(),
                 tools: defs.clone(),
                 temperature: Some(self.settings.temperature),
                 max_tokens: None,
@@ -1083,6 +1085,9 @@ impl Agent {
         if total <= budget {
             return;
         }
+        // Trimming makes a local model re-read the conversation, so make room
+        // for several steps at once.
+        let budget = budget * 3 / 4;
         let keep_tail = 6;
         let n = messages.len();
         let mut current = total;
